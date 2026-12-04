@@ -15,6 +15,7 @@ The SALVAGE tab now has six parts:
 
 ## Changed
 
+- **MAP: go anywhere.** Click any empty spot on the map to set it as your target, with the orbital marker to jump to and the heading to fly. **RANDOM SPOT** picks a random spot for you (anywhere, day side or night side) for exploring.
 - **NEWS ticker:** shows only today and the last 14 days, so old videos and posts no longer scroll by. Server problems that are still going on stay until they are fixed.
 
 ## Fixed

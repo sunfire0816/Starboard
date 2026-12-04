@@ -116,6 +116,8 @@ The **MAP** tab shows a flat map of the planet or moon you are on (or any other,
 
 Hover a dot to see its name and distance from you. Click it to make it your target.
 
+Click anywhere else on the map to go to that exact spot: Starboard sets it as your target and tells you which orbital marker to quantum to and which way to fly from there. **RANDOM SPOT** picks a random spot on the planet or moon for you, anywhere or only on the day or night side, which is handy for exploring.
+
 ## Mining log
 
 Found something worth coming back for? Run `/showlocation` at the deposit, then click **LOG FIND**. Pick the material, the method (ship, ROC or hand), and optionally the quality from your scanner, an amount and a note.
@@ -414,7 +416,7 @@ The tabs run left to right in four groups: getting around, the things you do, yo
 | --- | --- | --- |
 | HOME | | Activity cards (in the same order as the tabs), RIGHT NOW suggestions and one search box for everything. |
 | LIVE | | What the game's own log says: trades, purchases, contracts, location, ship and armistice, added to your ledger by itself. |
-| NAVIGATE | NEARBY, MAP, SPACE, STARMAP | Places near you (filter by type, double-click to target), a flat map with you, your target and the night side, the nearest planets, stations and jump points, and every location in every system. |
+| NAVIGATE | NEARBY, MAP, SPACE, STARMAP | Places near you (filter by type, double-click to target), a flat map with you, your target and the night side (click any spot to go there, or pick a RANDOM SPOT), the nearest planets, stations and jump points, and every location in every system. |
 | MINE | SCAN, FINDER, BELTS, ORES, LOG, REFINING, LOADOUT | In the order of a mining trip: identify a scanned rock, where to find a material, how to get into an asteroid belt, what ores a body has, your mining log, refinery jobs, and your mining loadout. |
 | SALVAGE | HOLD, SPOTS, CONTRACTS, SELL, RUNS, SETUP | Track what is in your hold, find wrecks and contracts, sell the whole load for the most, and plan your salvage gear. |
 | HAUL | ROUTES, CONTRACTS, RUN | Trade routes, hauling contracts and the live run tracker. |

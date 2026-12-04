@@ -2336,6 +2336,14 @@ class App:
         self.map_cb = ttk.Combobox(top, textvariable=self.map_body, values=names, width=16, state="readonly")
         self.map_cb.pack(side="left")
         self.map_cb.bind("<<ComboboxSelected>>", lambda e: self._draw_map())
+        b = ttk.Button(top, text="RANDOM SPOT", command=self._map_random)
+        b.pack(side="right")
+        self._tip(b, "Pick a random spot on this planet or moon and set it as your target. Good for exploring.")
+        self.map_rand_where = tk.StringVar(value="Anywhere")
+        cb = ttk.Combobox(top, textvariable=self.map_rand_where, values=["Anywhere", "Day side", "Night side"],
+                          width=10, state="readonly")
+        cb.pack(side="right", padx=6)
+        self._tip(cb, "Where RANDOM SPOT may land.")
         legend = [("YOU", "#ffffff"), ("QT", CYAN), ("OTHER", CYAN_DIM), ("SAVED", AMBER), ("LOGGED", GREEN)]
         for text, col in legend:
             self._lbl(top, "◆" if text == "LOGGED" else "●", 9, col).pack(side="left", padx=(8, 2))
@@ -2347,12 +2355,14 @@ class App:
         self.map_c.bind("<Configure>", lambda e: self._draw_map())
         self.map_c.bind("<Motion>", self._map_hover)
         self.map_c.bind("<Button-1>", self._map_click)
-        self.lbl_map = self._lbl(parent, "Night side is shaded. Hover a dot for details, click it to set a target.",
-                                 8, MUTED, wraplength=540)
+        self.lbl_map = self._lbl(parent, self.MAP_HINT, 8, MUTED, wraplength=540)
         self.lbl_map.pack(anchor="w", pady=(6, 0))
         self._map_marks = []
         if names:
             self.map_body.set("Daymar" if "Daymar" in names else names[0])
+
+    MAP_HINT = ("Night side is shaded. Hover a dot for details, click it to set a target. Click anywhere else to "
+                "go to that spot, or use RANDOM SPOT.")
 
     def _map_geom(self):
         W, H = self.map_c.winfo_width(), self.map_c.winfo_height()
@@ -2485,11 +2495,53 @@ class App:
                 best, bd = loc, d
         return best if bd <= 100 else None
 
+    def _map_latlon(self, ev):
+        """Latitude and longitude under the mouse, or None outside the map."""
+        ox, oy, mw, mh = self._map_geom()
+        if not (ox <= ev.x <= ox + mw and oy <= ev.y <= oy + mh):
+            return None
+        return 90 - (ev.y - oy) / mh * 180, (ev.x - ox) / mw * 360 - 180
+
+    def _map_spot(self, body, lat, lon, why):
+        """A target at a spot on the body that is not a named place."""
+        lat, lon = max(-89.99, min(89.99, lat)), ((lon + 180) % 360) - 180
+        loc = core.Location(f"{why} {lat:+.2f} {lon:+.2f}", why, body.name, body.star,
+                            core.local_from_lat_lon(lat, lon, body.radius), source="map")
+        self._set_target(loc)
+        self._hk_say(f"Target: {body.name} {lat:+.2f}, {lon:+.2f}")
+        return loc
+
+    def _map_random(self):
+        body = self.world.bodies.get(self.map_body.get())
+        if not body:
+            return
+        want = self.map_rand_where.get()
+        sun = self.world.sun_dir_local(body, core.utcnow()) if body.rotates and want != "Anywhere" else None
+        lat = lon = 0.0
+        for _ in range(500):
+            lat = math.degrees(math.asin(random.uniform(-1, 1)))  # even spread over the whole sphere
+            lon = random.uniform(-180, 180)
+            if not sun:
+                break
+            u = core.local_from_lat_lon(lat, lon, 1.0)
+            d = u[0] * sun[0] + u[1] * sun[1] + u[2] * sun[2]
+            if (d > 0.1) if want == "Day side" else (d < -0.1):
+                break
+        self._map_spot(body, lat, lon, "Random spot")
+
     def _map_hover(self, ev):
         loc = self._map_pick(ev)
         if not loc:
-            self.lbl_map.configure(text="Night side is shaded. Hover a dot for details, click it to set a target.",
-                                   fg=MUTED)
+            ll = self._map_latlon(ev)
+            body = self.world.bodies.get(self.map_body.get())
+            if ll and body:
+                extra = ""
+                if self.here and self.here.get("body") is body:
+                    d = core.surface_distance(self.here["lat"], self.here["lon"], ll[0], ll[1], body.radius)
+                    extra = f"   {core.fmt_km(d)} from you"
+                self.lbl_map.configure(text=f"Click to go here: lat {ll[0]:+.2f}  lon {ll[1]:+.2f}{extra}", fg=MUTED)
+            else:
+                self.lbl_map.configure(text=self.MAP_HINT, fg=MUTED)
             return
         body = self.world.bodies[loc.body]
         la, lo, _ = core.lat_lon_alt(loc.local, body.radius)
@@ -2503,6 +2555,11 @@ class App:
         loc = self._map_pick(ev)
         if loc:
             self._set_target(loc)
+            return
+        ll = self._map_latlon(ev)
+        body = self.world.bodies.get(self.map_body.get())
+        if ll and body:
+            self._map_spot(body, ll[0], ll[1], "Map spot")
 
     # ------------------------------------------------------------ mining log
     def _build_log(self, parent):
