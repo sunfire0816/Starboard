@@ -14,6 +14,7 @@ A new **FINDER** tab under HAUL plans a whole trade route with several stops, so
 ## Fixed
 
 - **Stanton and Nyx jump point:** Starboard's map still had it as the old Magnus jump point, so routes between Stanton and Nyx went the long way through Pyro. The jump point between Stanton and Nyx is now on the map, along with the gateway stations at each end of every jump point, so you can target them and trade routes measure the real distance. DATA UPDATE keeps it that way.
+- **Nyx stations on the map:** Levski, the four People's Service Stations, the 20 QV Logistics Stations, the Moraine bases and the Glaciem transit points now have real positions (from StarMap). You can target them, and trade routes in Nyx show real distances and times instead of "?". Nyx I also has its correct size and position, and DATA UPDATE now pulls these stations and Nyx I's outposts without the filler entries.
 
 ## Install or update
 

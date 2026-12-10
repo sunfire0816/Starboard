@@ -157,6 +157,75 @@ def parse_starmap_containers(items):
     return bodies, locs, om
 
 
+# Nyx stations sit inside "segment" containers (Levski's Glaciem ring piece, the Keeger belt
+# pieces, the QV logistics pieces). StarMap gives their points in km relative to the segment,
+# and the segment's own position (m) is in /oc. Global = segment + local.
+NYX_POI_TYPE = {"RestStop": "Space Station", "Landing Zone": "Landing zone", "LandingZone": "Landing zone",
+                "Misc": "Space Station", "Location": "Landmark", "Wreck": "Wreck"}
+NYX_SKIP_TYPES = {"Probe", "Meteorite"}
+
+
+def _qrot(q, v):
+    w, x, y, z = q
+    if (w, x, y, z) == (1, 0, 0, 0):
+        return v
+    tx, ty, tz = 2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])
+    return (v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx)
+
+
+def parse_nyx_pois(bulk, items):
+    """Space stations and other points in Nyx that live in segment containers -> system-level rows."""
+    seg = {}
+    for it in items if isinstance(items, list) else []:
+        if it.get("System") != "Nyx" or it.get("Type") in ("Planet", "Star", "Jumppoint"):
+            continue
+        q = tuple(_num(it.get(k), d) if it.get(k) not in (None, "") else d
+                  for k, d in (("RotQuatW", 1), ("RotQuatX", 0), ("RotQuatY", 0), ("RotQuatZ", 0)))
+        if q == (0, 0, 0, 0):
+            q = (1, 0, 0, 0)
+        seg[str(it.get("ObjectContainer") or "").lower()] = (
+            (_num(it.get("XCoord")) / 1000.0, _num(it.get("YCoord")) / 1000.0, _num(it.get("ZCoord")) / 1000.0), q)
+    rows, seen = [], set()
+    for it in _rows(bulk):
+        if it.get("System") not in (None, "", "Nyx"):
+            continue
+        name = str(it.get("PoiName") or it.get("Name") or "").strip()
+        cont = poi_container(it)
+        if not name or it.get("XCoord") in (None, "") or it.get("Type") in NYX_SKIP_TYPES:
+            continue
+        local = (_num(it.get("XCoord")), _num(it.get("YCoord")), _num(it.get("ZCoord")))
+        if cont == "Nyx":  # already global, in km
+            pos = local
+        elif cont == "Space":  # global, in m
+            pos = tuple(c / 1000.0 for c in local)
+        elif cont.lower() in seg:
+            c, q = seg[cont.lower()]
+            r = _qrot(q, local)
+            pos = (c[0] + r[0], c[1] + r[1], c[2] + r[2])
+            m = re.search(r"(wtn)-(\d+)$", cont, re.I)
+            if m and name.lower().startswith("qv logistics"):
+                name = f"{name} {m.group(1).upper()}-{m.group(2)}"
+        else:
+            continue  # Nyx planets are read per planet; unknown containers are skipped
+        if name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        rows.append({"name": name, "type": NYX_POI_TYPE.get(it.get("Type"), it.get("Type") or "Location"),
+                     "parentBody": "Nyx", "parentStar": "Nyx",
+                     "coordinateX": f"{pos[0]:.4f}", "coordinateY": f"{pos[1]:.4f}", "coordinateZ": f"{pos[2]:.4f}",
+                     "wikiLink": "https://starcitizen.tools/Nyx_system", "private": "0",
+                     "quantum": "1" if str(it.get("QTMarker")) == "1" or it.get("Type") in ("RestStop", "Misc", "Landing Zone", "LandingZone") else "0"})
+    return rows
+
+
+def clean_planet_pois(rows):
+    """Drop StarMap filler on Nyx planets: internal names, probes, meteorites and names used many times."""
+    count = {}
+    for r in rows:
+        count[r["name"]] = count.get(r["name"], 0) + 1
+    return [r for r in rows if "_" not in r["name"] and r.get("type") not in NYX_SKIP_TYPES and count[r["name"]] == 1]
+
+
 def _rows(data):
     """StarMap answers are a list, or a dict wrapping one."""
     if isinstance(data, list):
@@ -322,6 +391,12 @@ def get_starmap(log):
         except Exception as e:
             summary.append(f"pois {ver}: failed {e.__class__.__name__}: {e}")
     if bulk:
+        try:
+            got = parse_nyx_pois(bulk, items)
+            summary.append(f"Nyx stations: {len(got)}")
+            locs += got
+        except Exception as e:
+            summary.append(f"Nyx stations: failed {e.__class__.__name__}: {e}")
         wanted = {raw: system for system, raw in others}
         by_key = {re.sub(r"[^a-z0-9]", "", r.lower()): r for r in wanted}
         groups = {}
@@ -353,7 +428,7 @@ def get_starmap(log):
         try:
             q = urllib.parse.urlencode({"planet": b.get("_sm_name", b["name"])})
             raw = json.loads(fetch(SM_BASE + "pois/index.php?" + q))
-            got = parse_starmap_pois(raw, b["name"], "Nyx")
+            got = clean_planet_pois(parse_starmap_pois(raw, b["name"], "Nyx"))
             if got:
                 log(f"  {len(got)} locations on {b['name']}")
             locs += got
