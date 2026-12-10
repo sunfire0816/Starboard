@@ -581,6 +581,58 @@ def align_pyro(bodies, locs, current=None, log=print):
     return theta
 
 
+# ---------------------------------------------------------------- jump points
+# Since Alpha 4.9 the old Stanton-Magnus jump point leads to Nyx, and Nyx's old Castra
+# jump point leads to Stanton (the Wiki lists them under Nyx Gateway and Stanton Gateway).
+JP_RENAMES = {"Stanton-Magnus JP": "Stanton-Nyx JP", "Nyx-Castra JP": "Nyx-Stanton JP"}
+LOC_RENAMES = {"Magnus Gateway (Stanton)": "Nyx Gateway (Stanton)"}
+PYRO_NYX_JP = (-35275861.983, -36052313.853, 0.0)  # km, from StarMap
+GATEWAYS = [("Stanton Gateway (Pyro)", "Pyro-Stanton JP", "Pyro"), ("Nyx Gateway (Pyro)", "Pyro-Nyx JP", "Pyro"),
+            ("Stanton Gateway (Nyx)", "Nyx-Stanton JP", "Nyx"), ("Pyro Gateway (Nyx)", "Nyx-Pyro JP", "Nyx")]
+
+
+def fix_jump_links(bodies, locs, log=print):
+    """Rename the jump points that now lead somewhere else, and add the gateway stations and
+    jump points the map is missing. Safe to run more than once."""
+    changed = 0
+    names = {b["name"] for b in bodies}
+    for b in bodies:
+        new = JP_RENAMES.get(b["name"])
+        if new and new not in names:
+            b["name"] = new
+            changed += 1
+    for r in locs:
+        if r.get("parentBody") in JP_RENAMES:
+            r["parentBody"] = JP_RENAMES[r["parentBody"]]
+        new = LOC_RENAMES.get(r["name"])
+        if new:
+            r["name"] = new
+            r["wikiLink"] = "https://starcitizen.tools/Nyx_Gateway_(Stanton)"
+            changed += 1
+    names = {b["name"] for b in bodies}
+    if "Pyro-Nyx JP" not in names and bodies:
+        row = {k: "" for k in bodies[0]}
+        row.update({"name": "Pyro-Nyx JP", "type": "Jump Point", "parentBody": "Pyro", "parentStar": "Pyro",
+                    "coordinateX": f"{PYRO_NYX_JP[0]:.3f}", "coordinateY": f"{PYRO_NYX_JP[1]:.3f}",
+                    "coordinateZ": f"{PYRO_NYX_JP[2]:.3f}", "quaternionW": "1", "quaternionX": "0",
+                    "quaternionY": "0", "quaternionZ": "0", "bodyRadius": "0"})
+        bodies.append(row)
+        names.add("Pyro-Nyx JP")
+        changed += 1
+    have = {r["name"] for r in locs}
+    for name, jp, star in GATEWAYS:
+        if name not in have and jp in names and locs:
+            row = {k: "" for k in locs[0]}
+            row.update({"name": name, "type": "Space Station", "parentBody": jp, "parentStar": star,
+                        "coordinateX": "0", "coordinateY": "0", "coordinateZ": "0",
+                        "wikiLink": "https://starcitizen.tools/" + name.replace(" ", "_"), "quantum": "1"})
+            locs.append(row)
+            changed += 1
+    if changed:
+        log(f"Jump points: {changed} fixes (Stanton-Nyx link, gateway stations).")
+    return changed
+
+
 def run_update(data_dir, log=print, use_starmap=True, _vt=None, _sm=None, _lf=None):
     """Download, check, back up and write. Returns a report dict.
     _vt / _sm let tests inject data instead of downloading."""
@@ -609,6 +661,7 @@ def run_update(data_dir, log=print, use_starmap=True, _vt=None, _sm=None, _lf=No
         extra_locs += got
         notes += [n.replace("StarMap", "Location Finder") for n in lf_notes]
     align_pyro(vt_bodies, vt_locs, sm[4] if sm and len(sm) > 4 else None, log)
+    fix_jump_links(vt_bodies, vt_locs, log)
     if sm:
         nyx_bodies, nyx_locs, om = sm[:3]
         if len(sm) > 3 and sm[3]:

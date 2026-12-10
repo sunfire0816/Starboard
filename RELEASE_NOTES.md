@@ -11,6 +11,10 @@ A new **FINDER** tab under HAUL plans a whole trade route with several stops, so
 - **Most profit or most per hour,** and an option to only show loops that end where you started.
 - **START RUN** turns a route into a run with every stop and what to sell and buy there.
 
+## Fixed
+
+- **Stanton and Nyx jump point:** Starboard's map still had it as the old Magnus jump point, so routes between Stanton and Nyx went the long way through Pyro. The jump point between Stanton and Nyx is now on the map, along with the gateway stations at each end of every jump point, so you can target them and trade routes measure the real distance. DATA UPDATE keeps it that way.
+
 ## Install or update
 
 1. Download **StarboardSetup-12.8.2.exe** below and run it. It updates your current Starboard in place, and your ships, ledger, plans and settings stay as they are.

@@ -24,6 +24,8 @@ UNKNOWN_LEG_MIN = 15.0  # when a terminal's position is unknown
 
 # jump points the map may not have yet: (in system, leads to) -> position (km)
 JP_EXTRA = {("Pyro", "Nyx"): (-35275861.983, -36052313.853, 0.0)}
+# older maps still name these by where they used to lead (Alpha 4.9 linked Stanton and Nyx)
+JP_ALIAS = {("Stanton", "Magnus"): ("Stanton", "Nyx"), ("Nyx", "Castra"): ("Nyx", "Stanton")}
 
 
 # ---------------------------------------------------------------- jump points
@@ -36,7 +38,8 @@ def jump_points(world):
         name = b.name.replace(" JP", "").replace(" Jump Point", "")
         parts = [p.strip() for p in name.split("-")]
         if len(parts) == 2 and parts[0] == b.star:
-            out[(parts[0], parts[1])] = b.pos
+            key = (parts[0], parts[1])
+            out[JP_ALIAS.get(key, key)] = b.pos
     for k, v in JP_EXTRA.items():
         out.setdefault(k, v)
     return out

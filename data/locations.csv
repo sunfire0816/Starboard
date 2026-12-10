@@ -229,7 +229,7 @@ Endless Odyssey Station,Space station,MIC-L3,Stanton,,,,https://starcitizen.tool
 Red Crossroads Station,Space station,MIC-L4,Stanton,,,,https://starcitizen.tools/MIC-L4_Red_Crossroads_Station,,1
 Modern Icarus Station,Space station,MIC-L5,Stanton,,,,https://starcitizen.tools/MIC-L5_Modern_Icarus_Station,,1
 Pyro Gateway (Stanton),Space Station,Stanton-Pyro JP,Stanton,5.177,12.905,-36.674,https://starcitizen.tools/Pyro_Gateway,,1
-Magnus Gateway (Stanton),Space Station,Stanton-Magnus JP,Stanton,,,,https://starcitizen.tools/Magnus_Gateway,,1
+Nyx Gateway (Stanton),Space Station,Stanton-Nyx JP,Stanton,,,,https://starcitizen.tools/Nyx_Gateway_(Stanton),,1
 Terra Gateway (Stanton),Space Station,Stanton-Terra JP,Stanton,,,,https://starcitizen.tools/Terra_Gateway,,1
 Covalex Distribution Centre S1DC06,Distribution center,Hurston,Stanton,742.847,15.480,671.074,https://starcitizen.tools/Covalex_Distribution_Centre_S1DC06,,1
 Dupree Industrial Manufacturing Facility,Distribution center,Hurston,Stanton,239.426,-969.806,68.635,https://starcitizen.tools/Dupree_Industrial_Manufacturing_Facility,,1
@@ -1444,3 +1444,7 @@ Sand Cave 07,Cave,Vuur,Pyro,-291.9269,338.2183,-82.2438,,0,0
 Sand Cave 08,Cave,Vuur,Pyro,63.3476,-413.8106,176.9190,,0,0
 Derelict Outpost,Derelict Settlement,Vuur,Pyro,-20.7326,-433.4232,136.2787,,0,0
 The Sky Scraper,Racetrack,ArcCorp,Stanton,-746.2720,-155.4360,-245.2640,,0,0
+Stanton Gateway (Pyro),Space Station,Pyro-Stanton JP,Pyro,0,0,0,https://starcitizen.tools/Stanton_Gateway_(Pyro),,1
+Nyx Gateway (Pyro),Space Station,Pyro-Nyx JP,Pyro,0,0,0,https://starcitizen.tools/Nyx_Gateway_(Pyro),,1
+Stanton Gateway (Nyx),Space Station,Nyx-Stanton JP,Nyx,0,0,0,https://starcitizen.tools/Stanton_Gateway_(Nyx),,1
+Pyro Gateway (Nyx),Space Station,Nyx-Pyro JP,Nyx,0,0,0,https://starcitizen.tools/Pyro_Gateway_(Nyx),,1
