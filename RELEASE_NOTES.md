@@ -1,13 +1,19 @@
-# Starboard 12.8.1
+# Starboard 12.8.2
 
-## New
+## New: trade route FINDER
 
-- **MAP: go anywhere.** Click any empty spot on the map to set it as your target. Starboard tells you which orbital marker to quantum to, then the heading and distance to fly over the ground. Hover to see the spot's latitude, longitude and how far it is from you.
-- **RANDOM SPOT:** a new button on the MAP tab picks a random spot on the planet or moon for you, anywhere, on the day side or on the night side. Handy for exploring. Find something good there? SAVE SPOT keeps it.
+A new **FINDER** tab under HAUL plans a whole trade route with several stops, so you never fly empty. You buy at the first stop, sell at the next and buy the next load there, and so on.
+
+- **Pick your systems:** trade in Stanton only, or tick Stanton and Pyro (and Nyx) to let legs cross jump points.
+- **Supply and demand:** each load is limited by what the terminal has in stock and what the next one will take.
+- **Mixed loads:** when one good can't fill your hold, the leg adds the next best goods until it's full or your budget runs out.
+- **Start where you are,** anywhere, or at a terminal you pick, and choose 1 to 6 legs.
+- **Most profit or most per hour,** and an option to only show loops that end where you started.
+- **START RUN** turns a route into a run with every stop and what to sell and buy there.
 
 ## Install or update
 
-1. Download **StarboardSetup-12.8.1.exe** below and run it. It updates your current Starboard in place, and your ships, ledger, plans and settings stay as they are.
+1. Download **StarboardSetup-12.8.2.exe** below and run it. It updates your current Starboard in place, and your ships, ledger, plans and settings stay as they are.
 2. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. Starboard is not code-signed, so Windows warns until enough people have run it.
 
-Starboard is a free fan project and is not affiliated with Roberts Space Industries or Cloud Imperium Games.
+Prices, stock and demand come from UEX. Starboard is a free fan project and is not affiliated with Roberts Space Industries or Cloud Imperium Games.

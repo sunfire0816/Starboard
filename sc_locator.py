@@ -43,11 +43,12 @@ import ticker  # noqa: E402
 import events  # noqa: E402
 import belts  # noqa: E402
 import salvage  # noqa: E402
+import tradeplan  # noqa: E402
 import edition  # noqa: E402
 
 EDITION = edition.load(core.HERE)  # plain Starboard, or e.g. the BSquaredTV edition
 APP_TITLE = EDITION["name"]
-APP_VERSION = "12.8.1"
+APP_VERSION = "12.8.2"
 POLL_MS = 400
 HEADER_H = 92
 DISCLAIMER = ("Starboard is an unofficial Star Citizen fan tool, made by the community for the community. It is not affiliated with, endorsed by or sponsored by the Cloud Imperium group of companies. Star Citizen\u00ae, Squadron 42\u00ae, Roberts Space Industries\u00ae and Cloud Imperium\u00ae are registered trademarks of Cloud Imperium Rights LLC. All game content, names and images belong to Cloud Imperium Games and Roberts Space Industries. Other data belongs to its sources, credited below.")
@@ -3160,6 +3161,11 @@ class App:
         self.lbl_route_info.pack(anchor="w", pady=(6, 0))
         self._route_map = {}
 
+        # -- multi-leg route finder
+        ff = ttk.Frame(hnb, style="Panel.TFrame", padding=6)
+        hnb.add(ff, text="FINDER")
+        self._build_finder(ff, st)
+
         # -- contracts
         fc = ttk.Frame(hnb, style="Panel.TFrame", padding=6)
         hnb.add(fc, text="CONTRACTS")
@@ -3184,6 +3190,7 @@ class App:
         # -- live run
         fl = ttk.Frame(hnb, style="Panel.TFrame", padding=6)
         hnb.add(fl, text="RUN")
+        self.tab_run_fr = fl
         self.lbl_run = self._lbl(fl, "", 10, CYAN, bold=True, wraplength=640)
         self.lbl_run.pack(anchor="w", pady=(0, 4))
         row = tk.Frame(fl, bg=PANEL)
@@ -3502,6 +3509,216 @@ class App:
         self._run_begin(f"{r['commodity']}: {r['buy'].place} to {r['sell'].place}, "
                         f"profit {r['profit']:,.0f} aUEC", stops, r["distance"])
 
+    # -- multi-leg route finder
+    def _build_finder(self, f, st):
+        row = tk.Frame(f, bg=PANEL)
+        row.pack(fill="x", pady=(0, 4))
+        self._lbl(row, "SYSTEMS", 7, MUTED, bold=True).pack(side="left", padx=(0, 4))
+        saved = st.get("finder_systems") or []
+        self.fin_sys = {}
+        for name in self.world.systems():
+            v = tk.BooleanVar(value=(name in saved) if saved else name == (self.last_system or "Stanton"))
+            ttk.Checkbutton(row, text=name.upper(), variable=v, style="Panel.TCheckbutton",
+                            command=self._finder_save).pack(side="left", padx=(0, 6))
+            self.fin_sys[name] = v
+        self._lbl(row, "LEGS", 7, MUTED, bold=True).pack(side="left", padx=(10, 4))
+        self.fin_legs = tk.StringVar(value=str(st.get("finder_legs", 3)))
+        sp = ttk.Spinbox(row, from_=1, to=6, textvariable=self.fin_legs, width=3, command=self._finder_save)
+        sp.pack(side="left")
+        self._tip(sp, "How many stops the route makes. Each leg is buy, fly, sell, and you buy the next load "
+                      "where you sell.")
+        self._lbl(row, "RANK BY", 7, MUTED, bold=True).pack(side="left", padx=(10, 4))
+        self.fin_rank = tk.StringVar(value=st.get("finder_rank", "Most profit"))
+        ttk.Combobox(row, textvariable=self.fin_rank, state="readonly", width=13,
+                     values=["Most profit", "Most per hour"]).pack(side="left")
+        row = tk.Frame(f, bg=PANEL)
+        row.pack(fill="x", pady=(0, 6))
+        self._lbl(row, "START", 7, MUTED, bold=True).pack(side="left", padx=(0, 4))
+        self.fin_start = tk.StringVar(value=st.get("finder_start", "Where I am"))
+        self.fin_start_cb = ttk.Combobox(row, textvariable=self.fin_start, width=30, values=["Where I am", "Anywhere"])
+        self.fin_start_cb.pack(side="left")
+        self.fin_start_cb.bind("<Button-1>", lambda e: self.fin_start_cb.configure(values=self._finder_starts()),
+                               add="+")
+        self._tip(self.fin_start_cb, "Where I am: the terminal you are at (press F9), or the closest ones. "
+                                     "Anywhere: the best start in your systems. Or type a terminal name.")
+        self.fin_loop = tk.BooleanVar(value=st.get("finder_loop", False))
+        cb = ttk.Checkbutton(row, text="END WHERE I START", variable=self.fin_loop, style="Panel.TCheckbutton",
+                             command=self._finder_save)
+        cb.pack(side="left", padx=10)
+        self._tip(cb, "Only routes that finish back at the first stop, so you can run the loop again.")
+        ttk.Button(row, text="FIND ROUTES", style="Accent.TButton", command=self._finder_run).pack(side="right")
+        self.tree_fin = self._tree(f, [("what", "ROUTE  /  LEG  /  CARGO", 470), ("scu", "SCU", 45),
+                                       ("cost", "COST", 66), ("pro", "PROFIT", 74), ("dist", "DISTANCE", 70),
+                                       ("age", "PRICE AGE", 60)], show_tree=True)
+        self.tree_fin.tag_configure("route", foreground=CYAN)
+        self.tree_fin.tag_configure("leg", foreground=FG)
+        self.tree_fin.tag_configure("item", foreground=MUTED)
+        self.tree_fin.tag_configure("old", foreground=AMBER)
+        self.tree_fin.empty_text = "Pick your systems and legs, then click FIND ROUTES."
+        self.tree_fin.bind("<Double-1>", lambda e: self._finder_start_run())
+        brow = tk.Frame(f, bg=PANEL)
+        brow.pack(fill="x", pady=(6, 0))
+        b = ttk.Button(brow, text="START RUN", style="Accent.TButton", command=self._finder_start_run)
+        b.pack(side="left")
+        self._tip(b, "Turn the selected route into a run: every stop, what to sell and buy there, in order.")
+        self.lbl_fin = self._lbl(f, "", 8, MUTED, wraplength=640)
+        self.lbl_fin.pack(anchor="w", pady=(6, 0))
+        self._fin_map, self._fin_routes = {}, []
+
+    def _finder_save(self):
+        self._save_setting("finder_systems", [n for n, v in self.fin_sys.items() if v.get()])
+        self._save_setting("finder_legs", self._finder_legs())
+        self._save_setting("finder_rank", self.fin_rank.get())
+        self._save_setting("finder_loop", self.fin_loop.get())
+        self._save_setting("finder_start", self.fin_start.get())
+
+    def _finder_legs(self):
+        try:
+            return max(1, min(6, int(self.fin_legs.get())))
+        except ValueError:
+            return 3
+
+    def _finder_starts(self):
+        td = self.trade
+        names = []
+        if td and td.loaded:
+            systems = {n for n, v in self.fin_sys.items() if v.get()}
+            names = sorted({f"{t.name} · {t.place}" for t in td.terminals.values()
+                            if t.available and t.system in systems})
+        return ["Where I am", "Anywhere"] + names
+
+    def _finder_run(self):
+        self._finder_save()
+        td = self.trade
+        t = self.tree_fin
+        t.delete(*t.get_children())
+        self._fin_map, self._fin_routes = {}, []
+        if not (td and td.loaded):
+            self.lbl_fin.configure(text="Prices come from UEX. Click UPDATE PRICES first.", fg=AMBER)
+            return
+        systems = [n for n, v in self.fin_sys.items() if v.get()]
+        if not systems:
+            self.lbl_fin.configure(text="Tick at least one system to trade in.", fg=AMBER)
+            return
+        scu = self._haul_scu()
+        if scu <= 0:
+            self.lbl_fin.configure(text="Pick your ship (or type its SCU) at the top of HAUL first.", fg=AMBER)
+            return
+        start_txt = self.fin_start.get().strip()
+        start = None
+        if start_txt == "Where I am":
+            start = tradeplan.start_terminals(td, self.here, systems)
+            if not start:
+                self.lbl_fin.configure(text="Press F9 in game so Starboard knows where you are, or pick START: "
+                                            "Anywhere.", fg=AMBER)
+                return
+        elif start_txt and start_txt != "Anywhere":
+            key = start_txt.split(" · ")[0].strip().lower()
+            start = [tt.id for tt in td.terminals.values() if tt.available and tt.name.lower() == key]
+            if not start:
+                self.lbl_fin.configure(text=f"No terminal called {start_txt}. Pick one from the list.", fg=AMBER)
+                return
+        self.root.configure(cursor="watch")
+        self.root.update_idletasks()
+        try:
+            routes = tradeplan.plan(td, systems, scu, legs=self._finder_legs(), budget=self._haul_budget(),
+                                    start=start, rank="hour" if self.fin_rank.get() == "Most per hour" else "profit",
+                                    loop=self.fin_loop.get())
+        finally:
+            self.root.configure(cursor="")
+        self._fin_routes = routes
+        if not routes:
+            self.lbl_fin.configure(fg=AMBER, text=(
+                "No profitable route found. Try more systems, fewer legs, START: Anywhere, a bigger budget, or "
+                "turn off END WHERE I START."))
+            return
+        m = tradeplan.Market(td, systems)
+        old_days = hauling.STALE_PRICE_DAYS
+        for n, r in enumerate(routes, 1):
+            first, last = m.term(r["legs"][0]["from"]), m.term(r["legs"][-1]["to"])
+            rid = t.insert("", "end", open=(n == 1), tags=["route"], values=(
+                f"ROUTE {n}: {first.name} to {last.name}, {len(r['legs'])} leg{'s' if len(r['legs']) != 1 else ''}"
+                + (f", {r['jumps']} jump{'s' if r['jumps'] != 1 else ''}" if r["jumps"] else "")
+                + f", ~{ledger.short_money(r['per_hour'])}/h",
+                "", "", ledger.money(r["profit"]), self._short_km(r["km"]) if r["km"] else "?", ""))
+            self._fin_map[rid] = r
+            for i, lg in enumerate(r["legs"], 1):
+                a, b = m.term(lg["from"]), m.term(lg["to"])
+                ages = [it["age_days"] for it in lg["items"] if it["age_days"] is not None]
+                age = max(ages) if ages else None
+                via = f" via {lg['jumps']} jump point{'s' if lg['jumps'] != 1 else ''}" if lg["jumps"] else ""
+                nm = lambda x: x.name if x.place in x.name or x.name in x.place else f"{x.name} ({x.place})"
+                lid = t.insert(rid, "end", open=True, tags=["leg"] + (["old"] if age and age > old_days else []),
+                               values=(f"{i}. {nm(a)}  to  {nm(b)}{via}",
+                                       f"{sum(it['qty'] for it in lg['items']):g}", ledger.short_money(lg["cost"]),
+                                       ledger.money(lg["profit"]), self._short_km(lg["km"]) if lg["km"] else "?",
+                                       self._age_text(age)))
+                self._fin_map[lid] = r
+                for it in lg["items"]:
+                    lim = f"  (limited by {', '.join(it['limits'])})" if it["limits"] else ""
+                    iid = t.insert(lid, "end", tags=["item"] + (["old"] if it["age_days"] and
+                                                                it["age_days"] > old_days else []), values=(
+                        f"{it['commodity']}: buy {it['price_buy']:,.2f}, sell {it['price_sell']:,.2f}{lim}",
+                        f"{it['qty']:g}", ledger.short_money(it["cost"]), ledger.money(it["profit"]), "",
+                        self._age_text(it["age_days"])))
+                    self._fin_map[iid] = r
+        best = routes[0]
+        age_min = td.age_minutes()
+        stale = f" Your prices are {core.fmt_duration(age_min * 60, False)} old; click UPDATE PRICES for fresher ones." \
+            if age_min and age_min > 60 else ""
+        self.lbl_fin.configure(fg=MUTED, text=(
+            f"Best: {ledger.money(best['profit'])} over {len(best['legs'])} legs, about "
+            f"{core.fmt_duration(best['minutes'] * 60, False)} (roughly {ledger.short_money(best['per_hour'])} an "
+            "hour). Each leg fills your hold with the best mix the terminal has in stock and the next one will "
+            "take, within your budget (profit from earlier legs adds to it). Amber means prices over a week old. "
+            "Select a route and click START RUN." + stale))
+        if t.get_children():
+            t.selection_set(t.get_children()[0])
+
+    @staticmethod
+    def _age_text(age):
+        if age is None:
+            return "?"
+        return f"{age * 24:.0f}h" if age < 1 else f"{age:.0f}d"
+
+    def _finder_start_run(self):
+        sel = self.tree_fin.selection()
+        r = self._fin_map.get(sel[0]) if sel else None
+        if not r:
+            self.lbl_fin.configure(text="Select a route first.", fg=AMBER)
+            return
+        td = self.trade
+        term = td.terminals
+        stops = []
+        prev = None
+        for lg in r["legs"]:
+            a = term[lg["from"]]
+            actions, ledg = [], []
+            if prev:
+                for it in prev["items"]:
+                    actions.append(f"SELL {it['qty']:g} SCU {it['commodity']} at {it['price_sell']:,.2f}")
+                    ledg.append({"kind": ledger.INCOME, "category": "Trade sale", "amount": it["qty"] * it["price_sell"],
+                                 "note": f"Sold {it['qty']:g} SCU {it['commodity']} at {a.name}"})
+            for it in lg["items"]:
+                actions.append(f"BUY {it['qty']:g} SCU {it['commodity']} at {it['price_buy']:,.2f}")
+                ledg.append({"kind": ledger.EXPENSE, "category": "Trade purchase", "amount": it["cost"],
+                             "note": f"Bought {it['qty']:g} SCU {it['commodity']} at {a.name}"})
+            stop = self._stop_from_terminal(a, [x + (f" ({a.name})" if a.name != a.place else "") for x in actions])
+            stop["load_after"] = sum(it["qty"] for it in lg["items"])
+            stop["ledger"] = ledg
+            stops.append(stop)
+            prev = lg
+        b = term[r["legs"][-1]["to"]]
+        actions = [f"SELL {it['qty']:g} SCU {it['commodity']} at {it['price_sell']:,.2f}" for it in prev["items"]]
+        stop = self._stop_from_terminal(b, [x + (f" ({b.name})" if b.name != b.place else "") for x in actions])
+        stop["load_after"] = 0
+        stop["ledger"] = [{"kind": ledger.INCOME, "category": "Trade sale", "amount": it["qty"] * it["price_sell"],
+                           "note": f"Sold {it['qty']:g} SCU {it['commodity']} at {b.name}"} for it in prev["items"]]
+        stops.append(stop)
+        first = term[r["legs"][0]["from"]]
+        self._run_begin(f"Trade route: {first.place} to {b.place}, {len(r['legs'])} legs, profit "
+                        f"{r['profit']:,.0f} aUEC", stops, r["km"])
+
     # -- contracts
     def _haul_places(self):
         """Location choices for contract legs: label -> Location."""
@@ -3811,7 +4028,7 @@ class App:
         self._fill_run()
         self._run_target()
         self._show(self.tab_haul)
-        self.haul_nb.select(2)
+        self.haul_nb.select(self.tab_run_fr)
 
     def _run_stop(self):
         r = self.run
@@ -4197,8 +4414,9 @@ class App:
              [("HOLD", lambda: go("salvage", 0)), ("SPOTS", lambda: go("salvage", 1)),
              ("SELL", lambda: go("salvage", 3)), ("RUNS", lambda: go("salvage", 4))]),
             ("HAUL", "Trade routes, contracts, runs", [("ROUTES", lambda: go("haul", 0)),
-                                                       ("CONTRACTS", lambda: go("haul", 1)),
-                                                       ("RUN", lambda: go("haul", 2))]),
+                                                       ("FINDER", lambda: go("haul", 1)),
+                                                       ("CONTRACTS", lambda: go("haul", 2)),
+                                                       ("RUN", lambda: go("haul", 3))]),
             ("COMBAT", "Bounty contracts, payouts, and where security and outlaws are",
              [("BOUNTIES", lambda: go("combat", 0)), ("ZONES", lambda: go("combat", 1))]),
             ("MISSIONS", "Contracts, the blueprints they give, and this season's events",

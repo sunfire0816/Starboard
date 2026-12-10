@@ -378,6 +378,17 @@ Prices, terminals and ships come from **UEX Corp** (community-reported, refreshe
 
 **ROUTES**: the best buy-here, sell-there runs for your hold, biggest profit first. Filter by system and commodity. **START** picks where you buy: **WHERE I AM** shows only what the terminals at your last fix (within 25 km) sell and where to take it, so press F9 at a TDD and pick it. The distance options keep routes that start within 1, 5 or 20 Gm of you. Terminals are shown by their in-game names, such as TDD Area 18 or ARC-L2. Click a row for the full details: prices per SCU, cost, profit, and whether stock, demand or your budget limited the amount. Grey rows have prices older than a week, so check them in game. Double-click a row to start it as a run.
 
+**FINDER** plans a whole trade route with several stops, so you never fly empty: buy at the first stop, sell at the next and buy the next load there, and so on.
+
+- **SYSTEMS:** tick the systems you're willing to trade in. Tick Stanton and Pyro and legs can cross the jump point; tick only Stanton to stay home. Jump-point legs count the trip to the jump point, through it and on to the terminal.
+- **LEGS:** how many buy-and-sell legs the route has (1 to 6).
+- **Mixed loads:** each leg fills your hold with the best mix of goods, limited by the terminal's stock, how much the next terminal will take (demand), your hold and your budget. Profit from earlier legs adds to your budget for later ones.
+- **START:** where you are (the terminal you're at, or the closest ones, after F9), anywhere, or a terminal you pick.
+- **RANK BY:** the most profit, or the most per hour (from a rough flight time for each leg).
+- **END WHERE I START:** only routes that loop back to the first stop, so you can run them again.
+
+Each route opens into its legs and the cargo for each one, with cost, profit, distance and how old the prices are (amber is over a week). **START RUN** turns the route into a run with every stop and what to sell and buy there.
+
 **CONTRACTS**: enter the hauling contracts you accepted. Each one has a title, reward and one or more legs (pick up at, deliver to, cargo, SCU). **PLAN RUN** puts every pickup and drop-off of the active contracts in the shortest order that never goes over your hold and never delivers cargo you have not picked up yet. It starts from your current position. A leg bigger than your hold is split into several trips automatically. Use **ON / OFF** to leave a contract out of the plan without deleting it.
 
 **PLAN TRIP** makes one trip out of everything you have going: the active contracts (in the same safe order as PLAN RUN), a stop at each refinery where a job is ready or will be within the hour (put where it adds the least flying), and the best trade that fits on the way with the cargo space the contracts leave free (buy at one stop, sell at a later one). The trip then runs in the RUN tab like any other run, with the expected money logged as you go.
@@ -419,7 +430,7 @@ The tabs run left to right in four groups: getting around, the things you do, yo
 | NAVIGATE | NEARBY, MAP, SPACE, STARMAP | Places near you (filter by type, double-click to target), a flat map with you, your target and the night side (click any spot to go there, or pick a RANDOM SPOT), the nearest planets, stations and jump points, and every location in every system. |
 | MINE | SCAN, FINDER, BELTS, ORES, LOG, REFINING, LOADOUT | In the order of a mining trip: identify a scanned rock, where to find a material, how to get into an asteroid belt, what ores a body has, your mining log, refinery jobs, and your mining loadout. |
 | SALVAGE | HOLD, SPOTS, CONTRACTS, SELL, RUNS, SETUP | Track what is in your hold, find wrecks and contracts, sell the whole load for the most, and plan your salvage gear. |
-| HAUL | ROUTES, CONTRACTS, RUN | Trade routes, hauling contracts and the live run tracker. |
+| HAUL | ROUTES, FINDER, CONTRACTS, RUN | Trade routes, hauling contracts and the live run tracker. |
 | COMBAT | BOUNTIES, ZONES | Bounty contracts and payouts, and where security, outlaws and hostile facilities are. |
 | MISSIONS | | Every mission with its reward, giver, requirements and the blueprints it gives. |
 | SHOP | | Where to buy any item, buy or rent a ship, refuel, and refine for the best yield. |
