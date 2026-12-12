@@ -17,7 +17,13 @@ Starboard now reads every commodity buy and sell from Game.log as it happens.
 
 - **Exact prices:** the price per SCU you paid or got is saved for that terminal and replaces the UEX price when it's newer, so FINDER and ROUTES plan with what you actually saw. Your prices are kept for 30 days.
 - **RUN tracking:** on a trade run, each buy and sell at the current stop is checked against the plan. You get a tick when it's all done, or a warning like "did 60 of 96 SCU, 36 short" when you couldn't buy everything (buying in several goes is fine; they add up). Sells further along the route show how much you really have, and the RUN header shows your real profit so far and anything you're short on. Starboard also tells you if the price was better or worse than planned.
+- **Your own trade data:** every buy and sell is kept in your trade history along with what UEX said at the time, and the GAME LOG shows how far off UEX was. Prices you saw and stock you scanned are used wherever they're newer than UEX, and FINDER tells you how many it's using.
+- **FILL HOLD:** couldn't buy everything planned at a stop? Press FILL HOLD on the RUN tab (or **Ctrl+Shift+F** in game). Starboard picks the best other good at that terminal that a later stop on your run buys for more, adds it to the run, and treats the good you couldn't get as sold out there for a few hours.
 - Trades still go in the ledger with the exact amounts, as before.
+
+## New: choose where you trade
+
+FINDER has a new **WHERE** setting: **Anywhere**, **Armistice zones only** (stations and cities) or **Outside armistice only** (outposts). Routes outside armistice are marked [no armistice]. Starboard starts from the terminal type and learns each terminal from Game.log's armistice notices when you trade or scan there.
 
 ## New: terminal scan (stock and demand)
 

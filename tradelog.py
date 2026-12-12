@@ -14,6 +14,9 @@ import threading
 import time
 
 KEEP_DAYS = 30
+HISTORY_MAX = 5000
+STOCK_HOURS = 12        # a stock reading from the terminal screen counts this long
+GUESS_HOURS = 6         # "it ran out" from a short buy counts this long
 
 
 def _norm(s):
@@ -101,11 +104,27 @@ def match_terminal(td, place, shop, commodity, side):
     return best.id if best is not None else None
 
 
+def armistice_default(t):
+    """Is a terminal in an armistice zone? Stations and cities are; outposts are not.
+    None when Starboard can't tell. Game.log can correct this (SeenPrices.armistice)."""
+    if t.station or t.city:
+        return True
+    if t.outpost:
+        return False
+    return None
+
+
+def in_armistice(t, seen=None):
+    learned = seen.armistice(t.id) if seen is not None else None
+    return learned if learned is not None else armistice_default(t)
+
+
 class SeenPrices:
     """Prices from your own trades: (terminal id, commodity, side) -> {price, scu, ts, shop}."""
 
     def __init__(self, user_dir):
         self.path = os.path.join(user_dir, "seen_prices.json")
+        self.hist_path = os.path.join(user_dir, "trade_history.json")
         self._lock = threading.Lock()
         try:
             with open(self.path, encoding="utf-8") as f:
@@ -130,13 +149,53 @@ class SeenPrices:
         self.save()
         return True
 
-    def record_stock(self, tid, commodity, side, scu, level, ts):
-        """What a terminal screen showed: SCU and stock level (1 out of stock ... 7 max)."""
-        self.data[f"stock|{tid}|{commodity}|{side}"] = {"scu": scu, "level": level, "ts": ts}
+    def record_stock(self, tid, commodity, side, scu, level, ts, hours=STOCK_HOURS, source="scan"):
+        """What a terminal screen showed (or a short buy told): SCU and stock level
+        (1 out of stock ... 7 max). It counts for `hours`, as stock changes when people trade."""
+        self.data[f"stock|{tid}|{commodity}|{side}"] = {"scu": scu, "level": level, "ts": ts,
+                                                        "until": ts + hours * 3600, "source": source}
+
+    def record_armistice(self, tid, inside, ts):
+        """Game.log said you were (or were not) in an armistice zone while trading at this terminal."""
+        self.data[f"arm|{tid}"] = {"armistice": bool(inside), "ts": ts}
+
+    def armistice(self, tid):
+        v = self.data.get(f"arm|{tid}")
+        return None if v is None else v["armistice"]
+
+    def log_trade(self, entry):
+        """Every buy and sell you make, with what UEX said at the time, for your own history."""
+        try:
+            with open(self.hist_path, encoding="utf-8") as f:
+                hist = json.load(f)
+        except Exception:
+            hist = []
+        if not isinstance(hist, list):
+            hist = []
+        if any(h.get("ts") == entry.get("ts") and h.get("amount") == entry.get("amount") for h in hist[-50:]):
+            return
+        hist.append(entry)
+        del hist[:-HISTORY_MAX]
+        try:
+            tmp = self.hist_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(hist, f)
+            os.replace(tmp, self.hist_path)
+        except OSError:
+            pass
+
+    def counts(self):
+        """(prices, stock readings) of your own that are in use now."""
+        now = time.time()
+        prices = sum(1 for k in self.data if not k.startswith(("stock|", "arm|")))
+        stock = sum(1 for k, v in self.data.items() if k.startswith("stock|") and v.get("until", 0) > now)
+        return prices, stock
 
     def prune(self):
-        cut = time.time() - KEEP_DAYS * 86400
-        for k in [k for k, v in self.data.items() if v.get("ts", 0) < cut]:
+        now = time.time()
+        cut = now - KEEP_DAYS * 86400
+        for k in [k for k, v in self.data.items() if v.get("ts", 0) < cut or
+                  (k.startswith("stock|") and v.get("until", now + 1) < now)]:
             del self.data[k]
 
     def save(self):
@@ -151,7 +210,7 @@ class SeenPrices:
 
     def items(self):
         for k, v in self.data.items():
-            if k.startswith("stock|"):
+            if k.startswith(("stock|", "arm|")):
                 continue
             tid, commodity, side = k.split("|", 2)
             try:
@@ -187,7 +246,10 @@ class SeenPrices:
             except ValueError:
                 pass
             row = next((p for p in index.get(tid, []) if same_commodity(p.get("commodity_name"), commodity)), None)
-            if row is None or v["ts"] <= float(row.get("date_modified") or 0):
+            if row is None:
+                continue
+            if v["ts"] <= float(row.get("date_modified") or 0) or v.get("until", float("inf")) < time.time():
+                row.pop("_stock_" + side, None)
                 continue
             row["_stock_" + side] = v  # read by tradeplan.Market
             n += 1

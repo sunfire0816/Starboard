@@ -16,6 +16,7 @@ from collections import deque
 
 import core
 import hauling
+import tradelog
 
 STOP_MIN = 8.0          # docking, buying or selling, and leaving: minutes per stop
 QT_KM_S = 150_000.0     # rough quantum speed including spool and slowdown, km per second
@@ -72,17 +73,18 @@ def system_path(jps, a, b):
 class Market:
     """Buy and sell offers per terminal, for the systems allowed."""
 
-    def __init__(self, td, systems, when=None):
+    def __init__(self, td, systems, when=None, zone="any"):
         self.td = td
         self.when = when or core.utcnow()
         self.systems = set(systems)
+        self.zone = zone or "any"
         self.jps = jump_points(td.world)
         self.buy, self.sell = {}, {}      # terminal id -> {commodity: (price, scu, age days)}
         self.sellers = {}                 # commodity -> [terminal ids that buy it from you]
         now = time.time()
         for p in td.prices:
             t = td.terminals.get(p.get("id_terminal"))
-            if not t or not t.available or t.system not in self.systems:
+            if not t or not t.available or t.system not in self.systems or not self.zone_ok(t):
                 continue
             name = p.get("commodity_name")
             if not hauling.is_cargo(name):
@@ -104,6 +106,13 @@ class Market:
                 self.sell.setdefault(t.id, {})[name] = (ps, demand, as_)
                 self.sellers.setdefault(name, []).append(t.id)
         self._pos, self._travel = {}, {}
+
+    def zone_ok(self, t):
+        """zone: "any", "armistice" (only armistice zones) or "outside" (only outside them)."""
+        if self.zone == "any":
+            return True
+        arm = tradelog.in_armistice(t, getattr(self.td, "seen", None))
+        return arm is True if self.zone == "armistice" else arm is False
 
     def term(self, tid):
         return self.td.terminals[tid]
@@ -197,7 +206,7 @@ def _score(state, rank):
 
 
 def plan(td, systems, scu, legs=3, budget=None, start=None, rank="profit", loop=False, keep=5,
-         beam=60, when=None):
+         beam=60, when=None, zone="any"):
     """Best chained trade routes.
 
     systems: systems you are willing to trade in (legs may cross jump points between them).
@@ -206,7 +215,7 @@ def plan(td, systems, scu, legs=3, budget=None, start=None, rank="profit", loop=
     loop:    the last leg must end where the route started.
     Returns up to `keep` routes: {"legs": [...], "profit", "minutes", "km", "jumps", "per_hour"}.
     """
-    m = Market(td, systems, when)
+    m = Market(td, systems, when, zone)
     if not m.buy:
         return []
     starts = [t for t in (start or m.buy.keys()) if t in m.buy]

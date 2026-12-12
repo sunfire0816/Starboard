@@ -2996,7 +2996,8 @@ class App:
     TAB_ORDER = ["HOME", "LIVE", "NAVIGATE", "MINE", "SALVAGE", "HAUL", "COMBAT", "MISSIONS", "SHOP", "CRAFT",
                  "HANGAR", "MONEY", "EVENTS", "SETTINGS"]
     HOTKEY_ACTIONS = [("toggle", "Show or hide Starboard", "Ctrl+Shift+S"),
-                      ("scan_terminal", "Scan a commodity terminal", "Ctrl+Shift+T")] + [
+                      ("scan_terminal", "Scan a commodity terminal", "Ctrl+Shift+T"),
+                      ("fill_hold", "Fill the hold on a trade run", "Ctrl+Shift+F")] + [
         (name, f"Open {name}", f"Ctrl+Shift+{(i + 1) % 10}" if i < 10 else "") for i, name in enumerate(TAB_ORDER)]
     OLD_HOTKEY_DEFAULTS = {"HOME": "Ctrl+Shift+1", "LIVE": "Ctrl+Shift+2", "NAVIGATE": "Ctrl+Shift+3",
                            "MINE": "Ctrl+Shift+4", "HAUL": "Ctrl+Shift+5", "COMBAT": "Ctrl+Shift+6",
@@ -3020,6 +3021,9 @@ class App:
         r = self.root
         if action == "scan_terminal":
             self._scan_terminal()
+            return
+        if action == "fill_hold":
+            self._run_fill()
             return
         if action == "toggle":
             if r.state() in ("withdrawn", "iconic"):
@@ -3205,6 +3209,10 @@ class App:
         ttk.Button(row, text="NEXT STOP", command=lambda: self._run_step(1)).pack(side="left", padx=6)
         ttk.Button(row, text="TARGET STOP", command=self._run_target).pack(side="left")
         ttk.Button(row, text="END RUN", command=self._run_end).pack(side="right")
+        b = ttk.Button(row, text="FILL HOLD", command=self._run_fill)
+        b.pack(side="right", padx=6)
+        self._tip(b, "Couldn't buy everything planned here? This fills the empty space with the best other good "
+                     "this terminal sells that a later stop on your run buys. Hotkey: SETTINGS > HOTKEYS.")
         self.run_auto = tk.BooleanVar(value=st.get("run_auto", True))
         ttk.Checkbutton(row, text="AUTO NEXT WHEN I LEAVE", variable=self.run_auto, style="Panel.TCheckbutton",
                         command=lambda: self._save_setting("run_auto", self.run_auto.get())
@@ -3499,7 +3507,7 @@ class App:
     def _stop_from_terminal(self, t, actions):
         loc = t.loc
         return {"name": loc.name if loc else t.place, "body": loc.body if loc else (t.body.name if t.body else ""),
-                "type": loc.type if loc else "", "terminal": t.name, "actions": actions}
+                "type": loc.type if loc else "", "terminal": t.name, "tid": t.id, "actions": actions}
 
     def _route_start(self, _ev=None):
         sel = self.tree_routes.selection()
@@ -3540,6 +3548,14 @@ class App:
         self.fin_rank = tk.StringVar(value=st.get("finder_rank", "Most profit"))
         ttk.Combobox(row, textvariable=self.fin_rank, state="readonly", width=13,
                      values=["Most profit", "Most per hour"]).pack(side="left")
+        self._lbl(row, "WHERE", 7, MUTED, bold=True).pack(side="left", padx=(10, 4))
+        self.fin_zone = tk.StringVar(value=st.get("finder_zone", "Anywhere"))
+        cb = ttk.Combobox(row, textvariable=self.fin_zone, state="readonly", width=22, values=list(self.FIN_ZONES))
+        cb.pack(side="left")
+        cb.bind("<<ComboboxSelected>>", lambda e: self._finder_save())
+        self._tip(cb, "Armistice zones only: stations and cities, where weapons are locked. Outside armistice "
+                      "only: outposts and other places without it. Anywhere: both. Starboard learns each "
+                      "terminal from Game.log when you trade or scan there.")
         row = tk.Frame(f, bg=PANEL)
         row.pack(fill="x", pady=(0, 6))
         self._lbl(row, "START", 7, MUTED, bold=True).pack(side="left", padx=(0, 4))
@@ -3679,6 +3695,9 @@ class App:
                 scu = 0  # 'Out of Stock' wins over a misread number
             seen.record_stock(term.id, uname, tab, scu, lvl, now)
             saved += 1
+        S = getattr(self, "gl_session", {})
+        if S.get("arm_seen") and not from_file:
+            seen.record_armistice(term.id, S.get("armistice"), now)
         seen.prune()
         seen.save()
         seen.apply(td.prices)
@@ -3690,7 +3709,14 @@ class App:
             self.lbl_fin.configure(text=text, fg=GREEN)
         self._gl_feed(now, "SCAN", text, "hi")
 
+    FIN_ZONES = {"Anywhere": "any", "Armistice zones only": "armistice", "Outside armistice only": "outside"}
+
+    def _finder_zone(self):
+        return self.FIN_ZONES.get(self.fin_zone.get(), "any") if hasattr(self, "fin_zone") else "any"
+
     def _finder_save(self):
+        if hasattr(self, "fin_zone"):
+            self._save_setting("finder_zone", self.fin_zone.get())
         self._save_setting("finder_systems", [n for n, v in self.fin_sys.items() if v.get()])
         self._save_setting("finder_legs", self._finder_legs())
         self._save_setting("finder_rank", self.fin_rank.get())
@@ -3748,16 +3774,16 @@ class App:
         try:
             routes = tradeplan.plan(td, systems, scu, legs=self._finder_legs(), budget=self._haul_budget(),
                                     start=start, rank="hour" if self.fin_rank.get() == "Most per hour" else "profit",
-                                    loop=self.fin_loop.get())
+                                    loop=self.fin_loop.get(), zone=self._finder_zone())
         finally:
             self.root.configure(cursor="")
         self._fin_routes = routes
         if not routes:
             self.lbl_fin.configure(fg=AMBER, text=(
-                "No profitable route found. Try more systems, fewer legs, START: Anywhere, a bigger budget, or "
-                "turn off END WHERE I START."))
+                "No profitable route found. Try more systems, fewer legs, START: Anywhere, a bigger budget, "
+                "WHERE: Anywhere, or turn off END WHERE I START."))
             return
-        m = tradeplan.Market(td, systems)
+        m = tradeplan.Market(td, systems, zone=self._finder_zone())
         old_days = hauling.STALE_PRICE_DAYS
         for n, r in enumerate(routes, 1):
             first, last = m.term(r["legs"][0]["from"]), m.term(r["legs"][-1]["to"])
@@ -3772,7 +3798,11 @@ class App:
                 ages = [it["age_days"] for it in lg["items"] if it["age_days"] is not None]
                 age = max(ages) if ages else None
                 via = f" via {lg['jumps']} jump point{'s' if lg['jumps'] != 1 else ''}" if lg["jumps"] else ""
-                nm = lambda x: x.name if x.place in x.name or x.name in x.place else f"{x.name} ({x.place})"
+                seen = getattr(td, "seen", None)
+
+                def nm(x):
+                    base = x.name if x.place in x.name or x.name in x.place else f"{x.name} ({x.place})"
+                    return base + (" [no armistice]" if tradelog.in_armistice(x, seen) is False else "")
                 lid = t.insert(rid, "end", open=True, tags=["leg"] + (["old"] if age and age > old_days else []),
                                values=(f"{i}. {nm(a)}  to  {nm(b)}{via}",
                                        f"{sum(it['qty'] for it in lg['items']):g}", ledger.short_money(lg["cost"]),
@@ -3797,9 +3827,20 @@ class App:
             "hour). Each leg fills your hold with the best mix the terminal has in stock and the next one will "
             "take, within your budget (profit from earlier legs adds to it). Amber means prices over a week old; "
             "prices from your own buys and sells in game replace older UEX ones. "
-            "Select a route and click START RUN." + stale))
+            "Select a route and click START RUN." + stale + self._finder_own_text()))
         if t.get_children():
             t.selection_set(t.get_children()[0])
+
+    def _finder_own_text(self):
+        seen = getattr(self.trade, "seen", None) if self.trade else None
+        if seen is None:
+            return ""
+        prices, stock = seen.counts()
+        if not prices and not stock:
+            return ""
+        return (f" Using {prices} price{'s' if prices != 1 else ''} from your own trades"
+                + (f" and {stock} stock reading{'s' if stock != 1 else ''}" if stock else "")
+                + " where they're newer than UEX.")
 
     @staticmethod
     def _age_text(age):
@@ -4222,7 +4263,10 @@ class App:
             avg = sum(a["amount"] for a in got) / scu if scu else got[-1]["price"]
             if scu + 0.01 >= plan:
                 return f"\u2713 {action} [did {scu:g} SCU at {avg:,.2f}]"
-            return f"! {action} [did {scu:g} of {plan:g} SCU at {avg:,.2f}, {plan - scu:g} short]"
+            filled = stop.get("filled", {}).get(good, 0)
+            if filled and scu + filled + 0.01 >= plan:
+                return f"\u2713 {action} [did {scu:g} of {plan:g} SCU at {avg:,.2f}, the rest filled with other cargo]"
+            return f"! {action} [did {scu:g} of {plan:g} SCU at {avg:,.2f}, {plan - scu - filled:g} short]"
         r = self.run
         if side == "sell" and r and i is not None and i >= r["i"]:
             held = self._run_held(good, before=i)
@@ -4242,6 +4286,129 @@ class App:
                     held += a["scu"] if a["side"] == "buy" else -a["scu"]
         return max(0.0, held) if seen else None
 
+    def _run_tid(self, stop):
+        """UEX terminal id of a run stop (older runs only have the terminal's name)."""
+        if stop.get("tid") in self.trade.terminals:
+            return stop["tid"]
+        name = stop.get("terminal") or stop.get("name")
+        for t in self.trade.terminals.values():
+            if t.available and name and t.name == name:
+                return t.id
+        hits = tradelog.terminals_at(self.trade, stop.get("name"))
+        return hits[0][0].id if len(hits) == 1 else None
+
+    def _run_fill(self):
+        """Fill the hold when a planned buy came up short: the best other good at this terminal that a
+        later stop buys for more. The short goods are taken as sold out here for a few hours."""
+        r, stop, td = self.run, self._run_stop(), self.trade
+        if not r or not stop:
+            self._hk_say("Fill hold: no trade run going", ok=False)
+            return
+        if td is None or not td.loaded:
+            self._hk_say("Fill hold: open HAUL once so the prices load", ok=False)
+            return
+        i = r["i"]
+        tid = self._run_tid(stop)
+        if tid is None:
+            self._hk_say(f"Fill hold: can't tell which terminal {stop['name']} is", ok=False)
+            return
+        short, missing = {}, {}
+        for act in stop.get("actions", []):
+            m = self.ACTION_RE.match(act)
+            if not m or m.group(1) != "BUY":
+                continue
+            plan, good = float(m.group(2).replace(",", "")), m.group(3)
+            got = sum(a["scu"] for a in stop.get("actual", [])
+                      if a["side"] == "buy" and tradelog.same_commodity(a["commodity"], good))
+            if act in stop.get("fill_actions", []) and got == 0:
+                continue  # a fill you haven't bought yet
+            done = stop.get("filled", {}).get(good, 0)
+            if plan - got - done >= 1:
+                short[good] = plan - got - done
+                missing[good] = plan - got  # not on board, filled or not
+        free = int(sum(short.values()))
+        if free < 1:
+            self._hk_say("Fill hold: nothing to fill, you have everything planned here")
+            return
+        seen = getattr(td, "seen", None) or tradelog.SeenPrices(self.world.user_dir)
+        td.seen = seen
+        now = time.time()
+        for good in short:  # you couldn't get more of it here
+            uname = next((p.get("commodity_name") for p in td.prices if p.get("id_terminal") == tid
+                          and tradelog.same_commodity(p.get("commodity_name"), good)), good)
+            seen.record_stock(tid, uname, "buy", 0, None, now, hours=tradelog.GUESS_HOURS, source="run")
+        seen.save()
+        seen.apply(td.prices)
+        later = [(j, self._run_tid(st)) for j, st in enumerate(r["stops"]) if j > i]
+        later = [(j, t) for j, t in later if t is not None]
+        systems = {td.terminals[t].system for t in [tid] + [t for _j, t in later]}
+        m = tradeplan.Market(td, systems, zone=self._finder_zone())
+        budget = self._haul_budget()
+        spent = sum(a["amount"] for a in stop.get("actual", []) if a["side"] == "buy")
+        best = None
+        for name, (pb, stock, _age) in m.buy.get(tid, {}).items():
+            if any(tradelog.same_commodity(name, g) for g in short):
+                continue
+            for j, tj in later:
+                sell = m.sell.get(tj, {}).get(name)
+                if not sell or sell[0] <= pb:
+                    continue
+                q = free
+                if stock > 0:
+                    q = min(q, stock)
+                if sell[1] > 0:
+                    q = min(q, sell[1])
+                if budget:
+                    q = min(q, max(0.0, budget - spent) // pb)
+                q = int(q)
+                if q < 1:
+                    continue
+                profit = q * (sell[0] - pb)
+                if best is None or profit > best[0] + 0.5:
+                    best = (profit, name, q, pb, sell[0], j, tj)
+        if best is None:
+            self._hk_say("Fill hold: nothing else here sells for a profit at your later stops", ok=False)
+            self._fill_run()
+            return
+        profit, name, q, pb, ps, j, tj = best
+        ta, tb = td.terminals[tid], td.terminals[tj]
+        suffix = lambda t: f" ({t.name})" if t.name != t.place else ""
+        stop["actions"].append(f"BUY {q} SCU {name} at {pb:,.2f}{suffix(ta)}")
+        stop.setdefault("fill_actions", []).append(stop["actions"][-1])
+        stop.setdefault("ledger", []).append({"kind": ledger.EXPENSE, "category": "Trade purchase", "amount": q * pb,
+                                              "note": f"Bought {q} SCU {name} at {ta.name}"})
+        sj = r["stops"][j]
+        sj["actions"].append(f"SELL {q} SCU {name} at {ps:,.2f}{suffix(tb)}")
+        sj.setdefault("ledger", []).append({"kind": ledger.INCOME, "category": "Trade sale", "amount": q * ps,
+                                            "note": f"Sold {q} SCU {name} at {tb.name}"})
+        for k in range(i, j):
+            if r["stops"][k].get("load_after") is not None:
+                r["stops"][k]["load_after"] += q
+        noted = stop.setdefault("short_noted", {})
+        cover = q
+        for good, n in short.items():
+            c = min(cover, n)
+            cover -= c
+            filled = stop.setdefault("filled", {})
+            filled[good] = filled.get(good, 0) + c
+            n = missing[good] - noted.get(good, 0)  # not yet taken off ON BOARD
+            noted[good] = missing[good]
+            if n <= 0:
+                continue
+            # what you didn't get is not on board until its sale
+            sell_at = next((k for k in range(i + 1, len(r["stops"])) if any(
+                a.startswith("SELL ") and tradelog.same_commodity(self.ACTION_RE.match(a).group(3), good)
+                for a in r["stops"][k]["actions"] if self.ACTION_RE.match(a))), len(r["stops"]))
+            for k in range(i, sell_at):
+                la = r["stops"][k].get("load_after")
+                if la is not None:
+                    r["stops"][k]["load_after"] = max(0, la - n)
+        self._run_save()
+        self._fill_run()
+        where = "the next stop" if j == i + 1 else f"stop {j + 1} ({sj['name']})"
+        self._hk_say(f"Fill hold: buy {q} SCU {name} here at {pb:,.2f}, sell at {where} for {ps:,.2f} "
+                     f"(+{ledger.short_money(profit)})")
+
     def _run_short(self):
         """[(good, SCU short)] for buys on this run that came up short at stops already passed or here."""
         r = self.run
@@ -4254,6 +4421,7 @@ class App:
                 plan, good = float(m.group(2).replace(",", "")), m.group(3)
                 got = sum(a["scu"] for a in st.get("actual", [])
                           if a["side"] == "buy" and tradelog.same_commodity(a["commodity"], good))
+                got += st.get("filled", {}).get(good, 0)  # made up with another good
                 passed = k < r["i"] and any(x.get("actual") for x in r["stops"])  # the log is working
                 if got + 0.01 < plan and (got > 0 or passed):
                     out.append((good, plan - got))
@@ -9732,6 +9900,7 @@ class App:
                 S["geid"] = ev["geid"]
         elif t == "join":
             S["joined"] = ts
+            S["arm_seen"] = False  # armistice state is known again after the next notice
             self._gl_feed(ts, "SERVER", f"Joined {ev.get('shard') or 'a server'}", "hi")
             ss = self.gl_store["sessions"]
             if ss and ss[-1].get("end") is None and ts - ss[-1]["start"] < 6 * 3600:
@@ -9752,6 +9921,7 @@ class App:
                 S["place"], S["body"] = ev["name"], ev["body"]
                 self._gl_feed(ts, "LOCATION", ev["name"] + (f" ({ev['body']})" if ev["body"] else ""), "hi")
         elif t == "armistice":
+            S["arm_seen"] = True
             if ev["on"] != S["armistice"]:
                 S["armistice"] = ev["on"]
                 self._gl_feed(ts, "ARMISTICE", "Entered armistice zone: combat prohibited" if ev["on"] else
@@ -10134,8 +10304,9 @@ class App:
         self._gl_feed(ev["ts"], "TRADE", f"{what}: {ledger.money(ev['amount'])}",
                       "out" if ev["side"] == "buy" else "in")
         place = self.gl_session.get("place")
+        arm = self.gl_session.get("armistice") if self.gl_session.get("arm_seen") else None
         if name:
-            self._gl_seen(ev, name, place, fresh)
+            self._gl_seen(ev, name, place, fresh, arm)
         entry = None
         if fresh and self.gl_opt["gl_trades"].get() and \
                 self._gl_once(f"trade:{ev['ts']:.3f}:{ev['amount']:.0f}"):
@@ -10150,9 +10321,9 @@ class App:
                 if not n:
                     return
 
-                def apply(place=place):
+                def apply(place=place, arm=arm):
                     self.gl_store["guid"][guid] = n
-                    self._gl_seen(ev, n, place, fresh)
+                    self._gl_seen(ev, n, place, fresh, arm)
                     self.mydata.learn_name(guid, n)
                     self.gl_feed[:] = [(a, b, c.replace(" cargo ", f" {n} ", 1) if b == "TRADE" else c, d)
                                        for a, b, c, d in self.gl_feed]
@@ -10165,7 +10336,7 @@ class App:
                 self.gl_q.put(("call", apply))
             self.gl_lookups.lookup("commodity", ev["guid"], done)
 
-    def _gl_seen(self, ev, name, place, fresh):
+    def _gl_seen(self, ev, name, place, fresh, arm=None):
         """A buy or sell in Game.log: keep its exact price for that terminal, and tick it off the RUN."""
         price = tradelog.unit_price(ev)
         td = getattr(self, "trade", None)
@@ -10174,7 +10345,7 @@ class App:
         if td is None or not td.loaded:
             if not hasattr(self, "_seen_wait"):
                 self._seen_wait = []
-            self._seen_wait.append((ev, name, place, False))
+            self._seen_wait.append((ev, name, place, False, arm))
             del self._seen_wait[:-200]
             return
         try:
@@ -10188,12 +10359,29 @@ class App:
         td.seen = seen
         uname = next((p.get("commodity_name") for p in td.prices if p.get("id_terminal") == tid
                       and tradelog.same_commodity(p.get("commodity_name"), name)), name)
+        field = "price_buy" if ev["side"] == "buy" else "price_sell"
+        row = next((p for p in td.prices if p.get("id_terminal") == tid and p.get("commodity_name") == uname), None)
+        uex = float((row.get("_uex_" + field, row.get(field)) if row else 0) or 0)
+        uex_ts = float(row.get("date_modified") or 0) if row else 0
+        seen.log_trade({"ts": ev["ts"], "tid": tid, "commodity": uname, "side": ev["side"], "price": round(price, 4),
+                        "scu": ev["scu"], "amount": ev["amount"], "uex_price": uex, "uex_ts": uex_ts,
+                        "armistice": arm})
+        if arm is not None:
+            seen.record_armistice(tid, arm, ev["ts"])
         if seen.record(tid, uname, ev["side"], price, ev["scu"], ev["ts"], ev["shop"]):
             seen.apply(td.prices)
             if fresh:
                 t = td.terminals.get(tid)
+                vs = ""
+                pct = (price - uex) / uex * 100 if uex > 0 else 0
+                if uex > 0 and abs(pct) >= 0.05:
+                    vs = f"; UEX said {uex:,.2f}, you got {abs(pct):.1f}% {'more' if pct > 0 else 'less'}"
+                elif uex > 0:
+                    vs = "; same as UEX"
                 self._gl_feed(ev["ts"], "PRICE", f"{uname} at {t.name if t else place}: {price:,.2f} per SCU "
-                              f"({'buy' if ev['side'] == 'buy' else 'sell'}), saved for FINDER and ROUTES", "dim")
+                              f"({'buy' if ev['side'] == 'buy' else 'sell'}{vs}), saved for FINDER and ROUTES", "dim")
+        elif arm is not None:
+            seen.save()
         if fresh:
             self._run_trade(ev, uname, price, tid)
 
@@ -10235,6 +10423,9 @@ class App:
             if plan_q:
                 left = plan_q - done_q
                 msg += f". {done_q:g} of {plan_q:g} SCU done" + (f", {left:g} to go" if left > 0.01 else "")
+                if left > 0.01 and ev["side"] == "buy":
+                    key = self._hotkey_map().get("fill_hold")
+                    msg += f". Can't get more? FILL HOLD{f' ({key})' if key else ''}"
         self._hk_say(msg)
 
     def _gl_purchase(self, ev, fresh):
