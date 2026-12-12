@@ -158,9 +158,19 @@ class TradeData:
             if t.id is not None:
                 self.terminals[t.id] = t
         self.prices = _load(self.user_dir, "prices")
+        self.apply_seen()
         self.vehicles_raw = _load(self.user_dir, "vehicles")
         self.setups = build_setups(self.vehicles_raw)
         self._match_terminals()
+
+    def apply_seen(self):
+        """Lay the prices from your own trades (Game.log) over the UEX ones."""
+        try:
+            import tradelog
+            self.seen = tradelog.SeenPrices(self.user_dir)
+            return self.seen.apply(self.prices)
+        except Exception:
+            return 0
 
     @property
     def loaded(self):

@@ -11,6 +11,14 @@ A new **FINDER** tab under HAUL plans a whole trade route with several stops, so
 - **Most profit or most per hour,** and an option to only show loops that end where you started.
 - **START RUN** turns a route into a run with every stop and what to sell and buy there.
 
+## New: live trade log
+
+Starboard now reads every commodity buy and sell from Game.log as it happens.
+
+- **Exact prices:** the price per SCU you paid or got is saved for that terminal and replaces the UEX price when it's newer, so FINDER and ROUTES plan with what you actually saw. Your prices are kept for 30 days.
+- **RUN tracking:** on a trade run, each buy and sell at the current stop gets a tick with the real amount and price, and Starboard tells you if it was better or worse than planned. The RUN header shows your real profit so far.
+- Trades still go in the ledger with the exact amounts, as before.
+
 ## Fixed
 
 - **Stanton and Nyx jump point:** Starboard's map still had it as the old Magnus jump point, so routes between Stanton and Nyx went the long way through Pyro. The jump point between Stanton and Nyx is now on the map, along with the gateway stations at each end of every jump point, so you can target them and trade routes measure the real distance. DATA UPDATE keeps it that way.

@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import core  # noqa: E402
 import data_update  # noqa: E402
 import hauling  # noqa: E402
+import tradelog  # noqa: E402
 import ledger  # noqa: E402
 import hangar  # noqa: E402
 import shop  # noqa: E402
@@ -3244,6 +3245,9 @@ class App:
 
     def _haul_after_load(self):
         td = self.trade
+        for args in getattr(self, "_seen_wait", []):  # trades Game.log saw before the prices were loaded
+            self._gl_seen(*args)
+        self._seen_wait = []
         try:
             self._market_refresh()
         except Exception as e:  # noqa: BLE001
@@ -3670,7 +3674,8 @@ class App:
             f"Best: {ledger.money(best['profit'])} over {len(best['legs'])} legs, about "
             f"{core.fmt_duration(best['minutes'] * 60, False)} (roughly {ledger.short_money(best['per_hour'])} an "
             "hour). Each leg fills your hold with the best mix the terminal has in stock and the next one will "
-            "take, within your budget (profit from earlier legs adds to it). Amber means prices over a week old. "
+            "take, within your budget (profit from earlier legs adds to it). Amber means prices over a week old; "
+            "prices from your own buys and sells in game replace older UEX ones. "
             "Select a route and click START RUN." + stale))
         if t.get_children():
             t.selection_set(t.get_children()[0])
@@ -4060,6 +4065,9 @@ class App:
             head = f"STOP {r['i'] + 1} OF {n}.  " + r["title"]
         if r.get("total_km"):
             head += f".  Total {core.fmt_km(r['total_km'])}"
+        if any(s.get("actual") for s in r["stops"]):
+            net = r.get("actual_net", 0)
+            head += f".  From the game log so far: {'+' if net >= 0 else ''}{net:,.0f} aUEC"
         self.lbl_run.configure(text=head, fg=GREEN if r["i"] >= n else CYAN)
         for i, s in enumerate(r["stops"]):
             if i < r["i"]:
@@ -4070,10 +4078,24 @@ class App:
                 state, tag = "", ""
             la = s.get("load_after")
             t.insert("", "end", iid=str(i), tags=[tag] if tag else [], values=(
-                i + 1, clip_text(s["name"], 22), "   ".join(s["actions"]),
+                i + 1, clip_text(s["name"], 22), "   ".join(self._run_action_text(a, s) for a in s["actions"]),
                 "" if la is None else f"{la:g} SCU", state))
         if r["i"] < n:
             t.see(str(r["i"]))
+
+    @staticmethod
+    def _run_action_text(action, stop):
+        """'BUY 96 SCU Corundum at 2,508.00' with a tick and the real price once Game.log saw it."""
+        m = re.match(r"^(BUY|SELL) [\d.,]+ SCU (.+?) at ", action)
+        if not m:
+            return action
+        side = m.group(1).lower()
+        got = [a for a in stop.get("actual", []) if a["side"] == side and tradelog.same_commodity(a["commodity"], m.group(2))]
+        if not got:
+            return action
+        scu = sum(a["scu"] for a in got)
+        avg = sum(a["amount"] for a in got) / scu if scu else got[-1]["price"]
+        return f"\u2713 {action} [did {scu:g} SCU at {avg:,.2f}]"
 
     def _run_target(self):
         stop = self._run_stop()
@@ -9949,6 +9971,9 @@ class App:
         what = f"{verb} {ev['scu']:g} SCU {name or 'cargo'} at {shop_txt}"
         self._gl_feed(ev["ts"], "TRADE", f"{what}: {ledger.money(ev['amount'])}",
                       "out" if ev["side"] == "buy" else "in")
+        place = self.gl_session.get("place")
+        if name:
+            self._gl_seen(ev, name, place, fresh)
         entry = None
         if fresh and self.gl_opt["gl_trades"].get() and \
                 self._gl_once(f"trade:{ev['ts']:.3f}:{ev['amount']:.0f}"):
@@ -9963,8 +9988,9 @@ class App:
                 if not n:
                     return
 
-                def apply():
+                def apply(place=place):
                     self.gl_store["guid"][guid] = n
+                    self._gl_seen(ev, n, place, fresh)
                     self.mydata.learn_name(guid, n)
                     self.gl_feed[:] = [(a, b, c.replace(" cargo ", f" {n} ", 1) if b == "TRADE" else c, d)
                                        for a, b, c, d in self.gl_feed]
@@ -9976,6 +10002,72 @@ class App:
                     self._gl_dirty = True
                 self.gl_q.put(("call", apply))
             self.gl_lookups.lookup("commodity", ev["guid"], done)
+
+    def _gl_seen(self, ev, name, place, fresh):
+        """A buy or sell in Game.log: keep its exact price for that terminal, and tick it off the RUN."""
+        price = tradelog.unit_price(ev)
+        td = getattr(self, "trade", None)
+        if price is None:
+            return
+        if td is None or not td.loaded:
+            if not hasattr(self, "_seen_wait"):
+                self._seen_wait = []
+            self._seen_wait.append((ev, name, place, False))
+            del self._seen_wait[:-200]
+            return
+        try:
+            tid = tradelog.match_terminal(td, place, ev["shop"], name, ev["side"])
+        except Exception as e:
+            hotkeys_win.log(f"trade log: {e!r}")
+            return
+        if tid is None:
+            return
+        seen = getattr(td, "seen", None) or tradelog.SeenPrices(self.world.user_dir)
+        td.seen = seen
+        uname = next((p.get("commodity_name") for p in td.prices if p.get("id_terminal") == tid
+                      and tradelog.same_commodity(p.get("commodity_name"), name)), name)
+        if seen.record(tid, uname, ev["side"], price, ev["scu"], ev["ts"], ev["shop"]):
+            seen.apply(td.prices)
+            if fresh:
+                t = td.terminals.get(tid)
+                self._gl_feed(ev["ts"], "PRICE", f"{uname} at {t.name if t else place}: {price:,.2f} per SCU "
+                              f"({'buy' if ev['side'] == 'buy' else 'sell'}), saved for FINDER and ROUTES", "dim")
+        if fresh:
+            self._run_trade(ev, uname, price, tid)
+
+    def _run_trade(self, ev, name, price, tid):
+        """Match a live trade to the current RUN stop and record what really happened."""
+        r = self.run
+        stop = self._run_stop()
+        if not r or not stop:
+            return
+        t = self.trade.terminals.get(tid)
+        here = tradelog._norm(stop.get("name")).replace(" ", "")
+        keys = [tradelog._norm(k).replace(" ", "") for k in (t.place, t.name, t.station, t.city, t.outpost) if k] \
+            if t is not None else []
+        if not here or not any(k == here or (len(k) >= 5 and (k in here or here in k)) for k in keys):
+            return
+        verb = "BUY" if ev["side"] == "buy" else "SELL"
+        acts = stop.setdefault("actual", [])
+        acts.append({"side": ev["side"], "commodity": name, "scu": ev["scu"], "price": price, "amount": ev["amount"],
+                     "ts": ev["ts"]})
+        planned = [a for a in stop.get("actions", []) if a.startswith(verb + " ")
+                   and tradelog.same_commodity(re.sub(r"^\w+ [\d.,]+ SCU (.+?) at .*$", r"\1", a), name)]
+        r["arrived"] = True
+        net = sum(a["amount"] * (1 if a["side"] == "sell" else -1) for s in r["stops"] for a in s.get("actual", []))
+        r["actual_net"] = net
+        self._run_save()
+        self._fill_run()
+        msg = f"{verb.title()} logged: {ev['scu']:g} SCU {name} at {price:,.2f}"
+        if planned:
+            m = re.search(r" at ([\d,]+\.?\d*)", planned[0])
+            if m:
+                plan_p = float(m.group(1).replace(",", ""))
+                diff = price - plan_p
+                if abs(diff) >= 0.01:
+                    better = (diff > 0) == (ev["side"] == "sell")
+                    msg += f" ({'better' if better else 'worse'} than planned by {abs(diff):,.2f})"
+        self._hk_say(msg)
 
     def _gl_purchase(self, ev, fresh):
         shop_txt = self._gl_shop(ev["shop"])

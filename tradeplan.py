@@ -90,10 +90,12 @@ class Market:
             age = (now - hauling._num(p.get("date_modified"), now)) / 86400 if p.get("date_modified") else None
             pb, ps = hauling._num(p.get("price_buy")), hauling._num(p.get("price_sell"))
             if pb > 0:
-                self.buy.setdefault(t.id, {})[name] = (pb, hauling._num(p.get("scu_buy")), age)
+                ab = max(0.0, now - p["_seen_buy"]) / 86400 if p.get("_seen_buy") else age
+                self.buy.setdefault(t.id, {})[name] = (pb, hauling._num(p.get("scu_buy")), ab)
             if ps > 0:
                 demand = hauling._num(p.get("scu_sell")) or hauling._num(p.get("scu_sell_stock"))
-                self.sell.setdefault(t.id, {})[name] = (ps, demand, age)
+                as_ = max(0.0, now - p["_seen_sell"]) / 86400 if p.get("_seen_sell") else age
+                self.sell.setdefault(t.id, {})[name] = (ps, demand, as_)
                 self.sellers.setdefault(name, []).append(t.id)
         self._pos, self._travel = {}, {}
 
