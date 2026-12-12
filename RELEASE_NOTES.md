@@ -16,7 +16,7 @@ A new **FINDER** tab under HAUL plans a whole trade route with several stops, so
 Starboard now reads every commodity buy and sell from Game.log as it happens.
 
 - **Exact prices:** the price per SCU you paid or got is saved for that terminal and replaces the UEX price when it's newer, so FINDER and ROUTES plan with what you actually saw. Your prices are kept for 30 days.
-- **RUN tracking:** on a trade run, each buy and sell at the current stop gets a tick with the real amount and price, and Starboard tells you if it was better or worse than planned. The RUN header shows your real profit so far.
+- **RUN tracking:** on a trade run, each buy and sell at the current stop is checked against the plan. You get a tick when it's all done, or a warning like "did 60 of 96 SCU, 36 short" when you couldn't buy everything (buying in several goes is fine; they add up). Sells further along the route show how much you really have, and the RUN header shows your real profit so far and anything you're short on. Starboard also tells you if the price was better or worse than planned.
 - Trades still go in the ledger with the exact amounts, as before.
 
 ## New: terminal scan (stock and demand)

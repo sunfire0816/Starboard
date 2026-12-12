@@ -4189,6 +4189,9 @@ class App:
         if any(s.get("actual") for s in r["stops"]):
             net = r.get("actual_net", 0)
             head += f".  From the game log so far: {'+' if net >= 0 else ''}{net:,.0f} aUEC"
+            short = self._run_short()
+            if short:
+                head += ".  Short: " + ", ".join(f"{g} {q:g} SCU" for g, q in short)
         self.lbl_run.configure(text=head, fg=GREEN if r["i"] >= n else CYAN)
         for i, s in enumerate(r["stops"]):
             if i < r["i"]:
@@ -4199,24 +4202,62 @@ class App:
                 state, tag = "", ""
             la = s.get("load_after")
             t.insert("", "end", iid=str(i), tags=[tag] if tag else [], values=(
-                i + 1, clip_text(s["name"], 22), "   ".join(self._run_action_text(a, s) for a in s["actions"]),
+                i + 1, clip_text(s["name"], 22), "   ".join(self._run_action_text(a, s, i) for a in s["actions"]),
                 "" if la is None else f"{la:g} SCU", state))
         if r["i"] < n:
             t.see(str(r["i"]))
 
-    @staticmethod
-    def _run_action_text(action, stop):
-        """'BUY 96 SCU Corundum at 2,508.00' with a tick and the real price once Game.log saw it."""
-        m = re.match(r"^(BUY|SELL) [\d.,]+ SCU (.+?) at ", action)
+    ACTION_RE = re.compile(r"^(BUY|SELL) ([\d.,]+) SCU (.+?) at ")
+
+    def _run_action_text(self, action, stop, i=None):
+        """'BUY 96 SCU Corundum at 2,508.00' with what Game.log saw: a tick when done, how much
+        is still short, and for sells still ahead, how much you really have."""
+        m = self.ACTION_RE.match(action)
         if not m:
             return action
-        side = m.group(1).lower()
-        got = [a for a in stop.get("actual", []) if a["side"] == side and tradelog.same_commodity(a["commodity"], m.group(2))]
-        if not got:
-            return action
-        scu = sum(a["scu"] for a in got)
-        avg = sum(a["amount"] for a in got) / scu if scu else got[-1]["price"]
-        return f"\u2713 {action} [did {scu:g} SCU at {avg:,.2f}]"
+        side, plan, good = m.group(1).lower(), float(m.group(2).replace(",", "")), m.group(3)
+        got = [a for a in stop.get("actual", []) if a["side"] == side and tradelog.same_commodity(a["commodity"], good)]
+        if got:
+            scu = sum(a["scu"] for a in got)
+            avg = sum(a["amount"] for a in got) / scu if scu else got[-1]["price"]
+            if scu + 0.01 >= plan:
+                return f"\u2713 {action} [did {scu:g} SCU at {avg:,.2f}]"
+            return f"! {action} [did {scu:g} of {plan:g} SCU at {avg:,.2f}, {plan - scu:g} short]"
+        r = self.run
+        if side == "sell" and r and i is not None and i >= r["i"]:
+            held = self._run_held(good, before=i)
+            if held is not None and held + 0.01 < plan:
+                return f"{action} [you have {held:g} SCU]"
+        return action
+
+    def _run_held(self, good, before):
+        """SCU of a good you hold going into stop `before`, from the buys and sells Game.log saw on
+        this run, or None when the run's buys of it were not seen."""
+        r = self.run
+        seen, held = False, 0.0
+        for k, st in enumerate(r["stops"][:before]):
+            for a in st.get("actual", []):
+                if tradelog.same_commodity(a["commodity"], good):
+                    seen = True
+                    held += a["scu"] if a["side"] == "buy" else -a["scu"]
+        return max(0.0, held) if seen else None
+
+    def _run_short(self):
+        """[(good, SCU short)] for buys on this run that came up short at stops already passed or here."""
+        r = self.run
+        out = []
+        for k, st in enumerate(r["stops"][:r["i"] + 1]):
+            for act in st.get("actions", []):
+                m = self.ACTION_RE.match(act)
+                if not m or m.group(1) != "BUY":
+                    continue
+                plan, good = float(m.group(2).replace(",", "")), m.group(3)
+                got = sum(a["scu"] for a in st.get("actual", [])
+                          if a["side"] == "buy" and tradelog.same_commodity(a["commodity"], good))
+                passed = k < r["i"] and any(x.get("actual") for x in r["stops"])  # the log is working
+                if got + 0.01 < plan and (got > 0 or passed):
+                    out.append((good, plan - got))
+        return out
 
     def _run_target(self):
         stop = self._run_stop()
@@ -10179,15 +10220,21 @@ class App:
         r["actual_net"] = net
         self._run_save()
         self._fill_run()
-        msg = f"{verb.title()} logged: {ev['scu']:g} SCU {name} at {price:,.2f}"
+        msg = f"{'Bought' if ev['side'] == 'buy' else 'Sold'} {ev['scu']:g} SCU {name} at {price:,.2f}"
         if planned:
             m = re.search(r" at ([\d,]+\.?\d*)", planned[0])
             if m:
-                plan_p = float(m.group(1).replace(",", ""))
-                diff = price - plan_p
+                diff = price - float(m.group(1).replace(",", ""))
                 if abs(diff) >= 0.01:
                     better = (diff > 0) == (ev["side"] == "sell")
-                    msg += f" ({'better' if better else 'worse'} than planned by {abs(diff):,.2f})"
+                    msg += f" ({abs(diff):,.2f} {'better' if better else 'worse'} than planned)"
+            pm = self.ACTION_RE.match(planned[0])
+            plan_q = float(pm.group(2).replace(",", "")) if pm else None
+            done_q = sum(a["scu"] for a in acts if a["side"] == ev["side"] and
+                         tradelog.same_commodity(a["commodity"], name))
+            if plan_q:
+                left = plan_q - done_q
+                msg += f". {done_q:g} of {plan_q:g} SCU done" + (f", {left:g} to go" if left > 0.01 else "")
         self._hk_say(msg)
 
     def _gl_purchase(self, ev, fresh):
