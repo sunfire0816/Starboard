@@ -134,6 +134,8 @@ class Terminal:
         self.max_box = _num(row.get("max_container_size"), 0)
         self.dock = bool(_num(row.get("has_docking_port"))) or bool(_num(row.get("has_loading_dock")))
         self.available = row.get("is_available_live", row.get("is_available", 1)) not in (0, "0", False)
+        self.auto_load = bool(_num(row.get("is_auto_load")))       # loads bought cargo onto your ship
+        self.elevator = bool(_num(row.get("has_freight_elevator")))
         self.loc = None    # matched core.Location
         self.body = None   # matched core.Body (fallback)
 

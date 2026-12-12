@@ -17,6 +17,7 @@ from collections import deque
 import core
 import hauling
 import tradelog
+import boxplan
 
 STOP_MIN = 8.0          # docking, buying or selling, and leaving: minutes per stop
 QT_KM_S = 150_000.0     # rough quantum speed including spool and slowdown, km per second
@@ -73,8 +74,11 @@ def system_path(jps, a, b):
 class Market:
     """Buy and sell offers per terminal, for the systems allowed."""
 
-    def __init__(self, td, systems, when=None, zone="any"):
+    def __init__(self, td, systems, when=None, zone="any", ship=None):
+        """ship: a boxplan.ShipCargo, so loads use box sizes that fit it (None to skip that)."""
         self.td = td
+        self.ship = ship
+        self.rows = {}  # (terminal id, commodity) -> UEX price row (box sizes)
         self.when = when or core.utcnow()
         self.systems = set(systems)
         self.zone = zone or "any"
@@ -89,6 +93,7 @@ class Market:
             name = p.get("commodity_name")
             if not hauling.is_cargo(name):
                 continue
+            self.rows[(t.id, name)] = p
             age = (now - hauling._num(p.get("date_modified"), now)) / 86400 if p.get("date_modified") else None
             pb, ps = hauling._num(p.get("price_buy")), hauling._num(p.get("price_sell"))
             sb, ss = p.get("_stock_buy"), p.get("_stock_sell")  # what the terminal screen showed
@@ -173,6 +178,13 @@ class Market:
             offers.append((s[0] - pb, name, pb, stock, s[0], s[1], age_a, s[2]))
         offers.sort(reverse=True)
         left, money, items, profit, cost = float(scu), budget, [], 0.0, 0.0
+        ship = self.ship
+        space = ship.space() if ship is not None and ship.known else None
+        via = None
+        if ship is not None:
+            ta, tb = self.term(a), self.term(b)
+            if any(boxplan.loads_through(t, ship)[0] == "hangar" for t in (ta, tb)):
+                via = ship.hangar
         for margin, name, pb, stock, ps, demand, age_a, age_b in offers:
             if left < 1:
                 break
@@ -186,10 +198,26 @@ class Market:
             q = int(q)
             if q <= 0:
                 continue
+            boxes = None
+            if ship is not None:
+                sizes = boxplan.terminal_sizes(ship, self.term(a), self.rows.get((a, name)), self.term(b),
+                                               self.rows.get((b, name)), via)
+                if not sizes:
+                    continue  # no box size works for this good on this leg
+                if space is not None:
+                    trial = space.copy()
+                    boxes, placed = boxplan.split_load(trial, q, sizes)
+                    if placed < q:
+                        q, why = placed, why + ["boxes"]
+                    if q <= 0:
+                        continue
+                    space = trial
+                else:
+                    boxes, _ = boxplan.split_load(boxplan.Space([(99, 99, 99)]), q, sizes)
             ages = [x for x in (age_a, age_b) if x is not None]
             items.append({"commodity": name, "qty": q, "price_buy": pb, "price_sell": ps, "margin": margin,
                           "profit": q * margin, "cost": q * pb, "limits": why,
-                          "age_days": max(ages) if ages else None})
+                          "age_days": max(ages) if ages else None, "boxes": boxes})
             left -= q
             profit += q * margin
             cost += q * pb
@@ -206,7 +234,7 @@ def _score(state, rank):
 
 
 def plan(td, systems, scu, legs=3, budget=None, start=None, rank="profit", loop=False, keep=5,
-         beam=60, when=None, zone="any"):
+         beam=60, when=None, zone="any", ship=None):
     """Best chained trade routes.
 
     systems: systems you are willing to trade in (legs may cross jump points between them).
@@ -215,7 +243,7 @@ def plan(td, systems, scu, legs=3, budget=None, start=None, rank="profit", loop=
     loop:    the last leg must end where the route started.
     Returns up to `keep` routes: {"legs": [...], "profit", "minutes", "km", "jumps", "per_hour"}.
     """
-    m = Market(td, systems, when, zone)
+    m = Market(td, systems, when, zone, ship)
     if not m.buy:
         return []
     starts = [t for t in (start or m.buy.keys()) if t in m.buy]

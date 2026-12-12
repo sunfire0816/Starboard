@@ -35,6 +35,15 @@ Open a commodity terminal and press **Ctrl+Shift+T** (or SCAN TERMINAL under HAU
 - **FROM SCREENSHOT** reads a saved screenshot instead of the screen.
 - Each scan's picture is kept in your Starboard data folder (terminal_scans) to help improve screen reading later.
 
+## New: cargo box planning
+
+Pick your ship in HAUL and FINDER plans the cargo boxes too.
+
+- **Fits your ship:** each load is split into box sizes that fit your ship's cargo grids (from the Star Citizen Wiki). A Hull B gets 16 × 32 SCU when the terminals allow it.
+- **Fits the terminals:** only box sizes the terminal sells for that good, up to its largest box, and that the selling terminal takes too. If smaller boxes can't fill the grid, FINDER buys less and fills the gap with other goods.
+- **Fits the elevator:** your ship's size sets its hangar (small, medium, large or extra large) and its freight elevators. Where cargo goes through your hangar elevator, boxes are kept to what it takes (no 32 SCU boxes in a small one), and the RUN tab says how many elevator loads it takes. Terminals that load your ship for you, and outpost elevators, are shown too.
+- RUN stops now say which boxes to buy, for example "BUY 96 SCU Quartz in 3x32 boxes".
+
 ## Fixed
 
 - **Stanton and Nyx jump point:** Starboard's map still had it as the old Magnus jump point, so routes between Stanton and Nyx went the long way through Pyro. The jump point between Stanton and Nyx is now on the map, along with the gateway stations at each end of every jump point, so you can target them and trade routes measure the real distance. DATA UPDATE keeps it that way.

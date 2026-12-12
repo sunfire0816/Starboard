@@ -27,6 +27,7 @@ import data_update  # noqa: E402
 import hauling  # noqa: E402
 import tradelog  # noqa: E402
 import terminal_scan  # noqa: E402
+import boxplan  # noqa: E402
 import ledger  # noqa: E402
 import hangar  # noqa: E402
 import shop  # noqa: E402
@@ -3345,6 +3346,37 @@ class App:
         allv = getattr(self, "_ships_all", [])
         self.ship_cb.configure(values=[n for n in allv if text in n.lower()] or allv)
 
+    def _cargo_ship(self):
+        """boxplan.ShipCargo for the ship picked in HAUL, or None."""
+        if not self.trade or not hasattr(self, "haul_ship"):
+            return None
+        label = self.haul_ship.get().strip()
+        setup = self.trade.ship(label)
+        if not setup:
+            return None
+        v = next((x for x in self.trade.vehicles_raw if not hauling._num(x.get("is_addon"))
+                  and setup["ship"] in (x.get("name_full"), x.get("name"))), None)
+        return boxplan.ShipCargo(setup["ship"], v, scu=self._haul_scu() or setup.get("scu"))
+
+    def _load_note(self, t, ship, boxes):
+        """'Loads onto your ship by itself' / 'Medium hangar elevator: 2 loads' for a stop."""
+        if t is None or not boxes:
+            return ""
+        how, kind = boxplan.loads_through(t, ship)
+        if how == "auto":
+            return "the terminal loads it onto your ship"
+        if how == "hangar" and kind:
+            n = boxplan.elevator_loads(boxes, kind)
+            el = ship.elevators if ship else 1
+            if n is None:
+                return f"too big for the {boxplan.HANGAR_NAME[kind]} hangar elevator"
+            extra = f" (you have {el}, so about {-(-n // el)} each)" if el > 1 and n > 1 else ""
+            return f"{boxplan.HANGAR_NAME[kind]} hangar elevator: {n} load{'s' if n != 1 else ''}{extra}"
+        if how == "elevator":
+            return f"outpost freight elevator (boxes up to {t.max_box:g} SCU)" if t.max_box else \
+                "outpost freight elevator"
+        return ""
+
     def _ship_default_scu(self, label):
         over = self._settings().get("scu_overrides", {})
         if label in over:
@@ -3774,7 +3806,7 @@ class App:
         try:
             routes = tradeplan.plan(td, systems, scu, legs=self._finder_legs(), budget=self._haul_budget(),
                                     start=start, rank="hour" if self.fin_rank.get() == "Most per hour" else "profit",
-                                    loop=self.fin_loop.get(), zone=self._finder_zone())
+                                    loop=self.fin_loop.get(), zone=self._finder_zone(), ship=self._cargo_ship())
         finally:
             self.root.configure(cursor="")
         self._fin_routes = routes
@@ -3811,9 +3843,10 @@ class App:
                 self._fin_map[lid] = r
                 for it in lg["items"]:
                     lim = f"  (limited by {', '.join(it['limits'])})" if it["limits"] else ""
+                    bx = f", boxes {boxplan.text(it['boxes'])}" if it.get("boxes") else ""
                     iid = t.insert(lid, "end", tags=["item"] + (["old"] if it["age_days"] and
                                                                 it["age_days"] > old_days else []), values=(
-                        f"{it['commodity']}: buy {it['price_buy']:,.2f}, sell {it['price_sell']:,.2f}{lim}",
+                        f"{it['commodity']}: buy {it['price_buy']:,.2f}, sell {it['price_sell']:,.2f}{bx}{lim}",
                         f"{it['qty']:g}", ledger.short_money(it["cost"]), ledger.money(it["profit"]), "",
                         self._age_text(it["age_days"])))
                     self._fin_map[iid] = r
@@ -3827,9 +3860,20 @@ class App:
             "hour). Each leg fills your hold with the best mix the terminal has in stock and the next one will "
             "take, within your budget (profit from earlier legs adds to it). Amber means prices over a week old; "
             "prices from your own buys and sells in game replace older UEX ones. "
-            "Select a route and click START RUN." + stale + self._finder_own_text()))
+            "Select a route and click START RUN." + stale + self._finder_own_text() + self._finder_box_text()))
         if t.get_children():
             t.selection_set(t.get_children()[0])
+
+    def _finder_box_text(self):
+        ship = self._cargo_ship()
+        if ship is None:
+            return ""
+        h = f" ({ship.hangar_text()})" if ship.hangar else ""
+        if ship.known:
+            return (f" Boxes are planned to fill your {ship.name}'s cargo grids{h}, using sizes each terminal "
+                    "sells and its elevator takes.")
+        return (f" Box sizes follow what your {ship.name} takes and each terminal sells{h}; Starboard has no "
+                "cargo grid layout for it, so check the boxes fit.")
 
     def _finder_own_text(self):
         seen = getattr(self.trade, "seen", None) if self.trade else None
@@ -3856,6 +3900,7 @@ class App:
             return
         td = self.trade
         term = td.terminals
+        ship = self._cargo_ship()
         stops = []
         prev = None
         for lg in r["legs"]:
@@ -3867,11 +3912,19 @@ class App:
                     ledg.append({"kind": ledger.INCOME, "category": "Trade sale", "amount": it["qty"] * it["price_sell"],
                                  "note": f"Sold {it['qty']:g} SCU {it['commodity']} at {a.name}"})
             for it in lg["items"]:
-                actions.append(f"BUY {it['qty']:g} SCU {it['commodity']} at {it['price_buy']:,.2f}")
+                bx = f" in {boxplan.text(it['boxes'])} boxes" if it.get("boxes") else ""
+                actions.append(f"BUY {it['qty']:g} SCU {it['commodity']} at {it['price_buy']:,.2f}{bx}")
                 ledg.append({"kind": ledger.EXPENSE, "category": "Trade purchase", "amount": it["cost"],
                              "note": f"Bought {it['qty']:g} SCU {it['commodity']} at {a.name}"})
             stop = self._stop_from_terminal(a, [x + (f" ({a.name})" if a.name != a.place else "") for x in actions])
             stop["load_after"] = sum(it["qty"] for it in lg["items"])
+            allbox = {}
+            for it in lg["items"]:
+                for size, n in (it.get("boxes") or {}).items():
+                    allbox[size] = allbox.get(size, 0) + n
+            note = self._load_note(a, ship, allbox)
+            if note:
+                stop["load_note"] = "Loading: " + note
             stop["ledger"] = ledg
             stops.append(stop)
             prev = lg
@@ -4243,7 +4296,8 @@ class App:
                 state, tag = "", ""
             la = s.get("load_after")
             t.insert("", "end", iid=str(i), tags=[tag] if tag else [], values=(
-                i + 1, clip_text(s["name"], 22), "   ".join(self._run_action_text(a, s, i) for a in s["actions"]),
+                i + 1, clip_text(s["name"], 22), "   ".join([self._run_action_text(a, s, i) for a in s["actions"]]
+                                                          + ([s["load_note"]] if s.get("load_note") else [])),
                 "" if la is None else f"{la:g} SCU", state))
         if r["i"] < n:
             t.see(str(r["i"]))
@@ -4342,7 +4396,8 @@ class App:
         later = [(j, self._run_tid(st)) for j, st in enumerate(r["stops"]) if j > i]
         later = [(j, t) for j, t in later if t is not None]
         systems = {td.terminals[t].system for t in [tid] + [t for _j, t in later]}
-        m = tradeplan.Market(td, systems, zone=self._finder_zone())
+        ship = self._cargo_ship()
+        m = tradeplan.Market(td, systems, zone=self._finder_zone(), ship=ship)
         budget = self._haul_budget()
         spent = sum(a["amount"] for a in stop.get("actual", []) if a["side"] == "buy")
         best = None
@@ -4373,7 +4428,14 @@ class App:
         profit, name, q, pb, ps, j, tj = best
         ta, tb = td.terminals[tid], td.terminals[tj]
         suffix = lambda t: f" ({t.name})" if t.name != t.place else ""
-        stop["actions"].append(f"BUY {q} SCU {name} at {pb:,.2f}{suffix(ta)}")
+        bx = ""
+        if ship is not None:
+            via = ship.hangar if any(boxplan.loads_through(t, ship)[0] == "hangar" for t in (ta, tb)) else None
+            sizes = boxplan.terminal_sizes(ship, ta, m.rows.get((tid, name)), tb, m.rows.get((tj, name)), via)
+            boxes, placed = boxplan.split_load(boxplan.Space([(99, 99, 99)]), q, sizes)
+            if boxes and placed == q:
+                bx = f" in {boxplan.text(boxes)} boxes"
+        stop["actions"].append(f"BUY {q} SCU {name} at {pb:,.2f}{bx}{suffix(ta)}")
         stop.setdefault("fill_actions", []).append(stop["actions"][-1])
         stop.setdefault("ledger", []).append({"kind": ledger.EXPENSE, "category": "Trade purchase", "amount": q * pb,
                                               "note": f"Bought {q} SCU {name} at {ta.name}"})
