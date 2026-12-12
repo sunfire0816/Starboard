@@ -26,6 +26,7 @@ import core  # noqa: E402
 import data_update  # noqa: E402
 import hauling  # noqa: E402
 import tradelog  # noqa: E402
+import terminal_scan  # noqa: E402
 import ledger  # noqa: E402
 import hangar  # noqa: E402
 import shop  # noqa: E402
@@ -2994,7 +2995,8 @@ class App:
     # Ctrl+Shift+number opens the tab in that place on the tab bar (0 is the tenth)
     TAB_ORDER = ["HOME", "LIVE", "NAVIGATE", "MINE", "SALVAGE", "HAUL", "COMBAT", "MISSIONS", "SHOP", "CRAFT",
                  "HANGAR", "MONEY", "EVENTS", "SETTINGS"]
-    HOTKEY_ACTIONS = [("toggle", "Show or hide Starboard", "Ctrl+Shift+S")] + [
+    HOTKEY_ACTIONS = [("toggle", "Show or hide Starboard", "Ctrl+Shift+S"),
+                      ("scan_terminal", "Scan a commodity terminal", "Ctrl+Shift+T")] + [
         (name, f"Open {name}", f"Ctrl+Shift+{(i + 1) % 10}" if i < 10 else "") for i, name in enumerate(TAB_ORDER)]
     OLD_HOTKEY_DEFAULTS = {"HOME": "Ctrl+Shift+1", "LIVE": "Ctrl+Shift+2", "NAVIGATE": "Ctrl+Shift+3",
                            "MINE": "Ctrl+Shift+4", "HAUL": "Ctrl+Shift+5", "COMBAT": "Ctrl+Shift+6",
@@ -3016,6 +3018,9 @@ class App:
 
     def _hotkey_action(self, action):
         r = self.root
+        if action == "scan_terminal":
+            self._scan_terminal()
+            return
         if action == "toggle":
             if r.state() in ("withdrawn", "iconic"):
                 r.deiconify()
@@ -3565,9 +3570,125 @@ class App:
         b = ttk.Button(brow, text="START RUN", style="Accent.TButton", command=self._finder_start_run)
         b.pack(side="left")
         self._tip(b, "Turn the selected route into a run: every stop, what to sell and buy there, in order.")
+        b = ttk.Button(brow, text="SCAN TERMINAL", command=self._scan_terminal)
+        b.pack(side="right")
+        self._tip(b, "With a commodity terminal open in game, this reads the stock on screen (BUY tab) or how "
+                     "full the terminal is (LOCAL MARKET VALUE tab), so FINDER skips goods that are sold out "
+                     "and terminals that are full. Set a hotkey for it in SETTINGS > HOTKEYS.")
+        b = ttk.Button(brow, text="FROM SCREENSHOT", command=lambda: self._scan_terminal(pick_file=True))
+        b.pack(side="right", padx=(0, 6))
+        self._tip(b, "Read a screenshot of a commodity terminal instead of the screen.")
         self.lbl_fin = self._lbl(f, "", 8, MUTED, wraplength=640)
         self.lbl_fin.pack(anchor="w", pady=(6, 0))
         self._fin_map, self._fin_routes = {}, []
+
+    # -- commodity terminal screen scan
+    def _scan_terminal(self, pick_file=False):
+        if not terminal_scan.available():
+            messagebox.showinfo(APP_TITLE, "Scanning a terminal uses text recognition built into Windows, so it "
+                                           "only works on Windows 10 or 11.")
+            return
+        if getattr(self, "_tscan_busy", False):
+            return
+        image = None
+        if pick_file:
+            image = filedialog.askopenfilename(parent=self.root, title="Pick a screenshot of a commodity terminal",
+                                               filetypes=[("Pictures", "*.png *.jpg *.jpeg *.bmp"), ("All", "*.*")])
+            if not image:
+                return
+        td = self.trade
+        if td is None or not td.loaded:
+            self._hk_say("Scan: load prices in HAUL first", ok=False)
+            if hasattr(self, "lbl_fin"):
+                self.lbl_fin.configure(text="Open HAUL once so the prices load, then scan again.", fg=AMBER)
+            return
+        self._tscan_busy = True
+        self._hk_say("Scanning the terminal...")
+        names = sorted({p.get("commodity_name") for p in td.prices if p.get("commodity_name")})
+        place = self.gl_session.get("place") if hasattr(self, "gl_session") else None
+        here = self.here
+        q = queue.Queue()
+
+        def work():
+            try:
+                raw, clean, png = terminal_scan.scan(self.world.user_dir, image=image)
+                q.put(("ok", terminal_scan.read(raw, clean, names), png))
+            except Exception as e:
+                q.put(("err", e, None))
+
+        def poll():
+            if q.empty():
+                self.root.after(200, poll)
+                return
+            self._tscan_busy = False
+            kind, val, png = q.get()
+            if kind == "err":
+                hotkeys_win.log(f"terminal scan: {val!r}")
+                self._hk_say(f"Scan failed: {str(val)[:80]}", ok=False)
+                if hasattr(self, "lbl_fin"):
+                    self.lbl_fin.configure(text=f"The scan did not work: {val}", fg=AMBER)
+                return
+            self._scan_terminal_done(val[0], val[1], place, here, from_file=bool(image))
+
+        threading.Thread(target=work, daemon=True).start()
+        self.root.after(200, poll)
+
+    def _scan_terminal_done(self, tab, goods, place, here, from_file=False):
+        td = self.trade
+        side_txt = {"buy": "BUY tab", "sell": "LOCAL MARKET VALUE tab"}.get(tab, "unknown tab")
+        if not goods:
+            msg = "Scan: no goods found on screen. Open the terminal's BUY or LOCAL MARKET VALUE tab and scan again."
+            self._hk_say(msg, ok=False)
+            if hasattr(self, "lbl_fin"):
+                self.lbl_fin.configure(text=msg, fg=AMBER)
+            return
+        lv = terminal_scan.LEVEL_NAMES
+        parts = []
+        for g in goods:
+            amount = "" if g["scu"] is None else f" {g['scu']:,} SCU"
+            level = f" ({lv[g['level']]})" if g["level"] in lv else ""
+            parts.append(f"{g['commodity']}{amount}{level}")
+        read = ", ".join(parts)
+        cands = tradelog.terminals_at(td, place)
+        if not cands and here and here.get("global"):
+            cands = [(t, 1) for t in td.terminals_here(here)]
+        term = tradelog.match_scan(td, [t for t, _ in cands], goods, tab or "buy") if tab else None
+        if term is None:
+            why = "which tab is open" if not tab else \
+                "where you are (Game.log has no location yet; press F9 at the terminal)" if not cands else \
+                "which terminal this is"
+            text = f"Read from the {side_txt}: {read}. Not saved: Starboard could not tell {why}."
+            self._hk_say(f"Scan read {len(goods)} goods, not saved", ok=False)
+            if hasattr(self, "lbl_fin"):
+                self.lbl_fin.configure(text=text, fg=AMBER)
+            self._gl_feed(time.time(), "SCAN", text, "warn")
+            return
+        seen = getattr(td, "seen", None) or tradelog.SeenPrices(self.world.user_dir)
+        td.seen = seen
+        now = time.time()
+        field = "price_buy" if tab == "buy" else "price_sell"
+        have = [p.get("commodity_name") for p in td.prices if p.get("id_terminal") == term.id
+                and float(p.get(field) or 0) > 0]
+        saved = 0
+        for g in goods:
+            uname = next((h for h in have if tradelog.same_commodity(h, g["commodity"])), None)
+            if uname is None:
+                continue
+            scu, lvl = g["scu"], g["level"]
+            if lvl == 1:
+                scu = 0  # 'Out of Stock' wins over a misread number
+            seen.record_stock(term.id, uname, tab, scu, lvl, now)
+            saved += 1
+        seen.prune()
+        seen.save()
+        seen.apply(td.prices)
+        text = f"{term.name} ({side_txt}): {read}. Saved {saved} {'good' if saved == 1 else 'goods'} for FINDER."
+        if from_file:
+            text += " (From a screenshot: saved as if seen just now.)"
+        self._hk_say(f"Scan saved: {term.name}, {saved} {'good' if saved == 1 else 'goods'}")
+        if hasattr(self, "lbl_fin"):
+            self.lbl_fin.configure(text=text, fg=GREEN)
+        self._gl_feed(now, "SCAN", text, "hi")
 
     def _finder_save(self):
         self._save_setting("finder_systems", [n for n, v in self.fin_sys.items() if v.get()])

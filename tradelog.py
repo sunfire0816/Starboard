@@ -42,11 +42,10 @@ def same_commodity(a, b):
         (len(na) >= 5 and len(nb) >= 5 and (na in nb or nb in na))
 
 
-def match_terminal(td, place, shop, commodity, side):
-    """The UEX terminal id where a Game.log trade happened, or None.
-    place is the location name Game.log gave (Area18, a station, an outpost)."""
+def terminals_at(td, place):
+    """[(terminal, score)] for the terminals at a place name from Game.log."""
     if td is None or not place:
-        return None
+        return []
     np_ = _norm(place).replace(" ", "")
     cands = []
     for t in td.terminals.values():
@@ -55,6 +54,33 @@ def match_terminal(td, place, shop, commodity, side):
             cands.append((t, 2))
         elif any(len(np_) >= 5 and len(k) >= 5 and (np_ in k or k in np_) for k in keys):
             cands.append((t, 1))
+    return cands
+
+
+def match_scan(td, cands, goods, side):
+    """The terminal (of cands) whose UEX goods best fit a screen scan, or None."""
+    if not cands:
+        return None
+    field = "price_buy" if side == "buy" else "price_sell"
+    ids = {t.id for t in cands}
+    lists = {}
+    for p in td.prices:
+        if p.get("id_terminal") in ids and float(p.get(field) or 0) > 0:
+            lists.setdefault(p["id_terminal"], []).append(p.get("commodity_name"))
+    best, best_score = None, 0.0
+    for t in cands:
+        have = lists.get(t.id, [])
+        hits = sum(1 for g in goods if any(same_commodity(g["commodity"], h) for h in have))
+        score = hits + (0.1 if t.available else 0)
+        if hits and score > best_score:
+            best, best_score = t, score
+    return best
+
+
+def match_terminal(td, place, shop, commodity, side):
+    """The UEX terminal id where a Game.log trade happened, or None.
+    place is the location name Game.log gave (Area18, a station, an outpost)."""
+    cands = terminals_at(td, place)
     if not cands:
         return None
     field = "price_buy" if side == "buy" else "price_sell"
@@ -104,6 +130,10 @@ class SeenPrices:
         self.save()
         return True
 
+    def record_stock(self, tid, commodity, side, scu, level, ts):
+        """What a terminal screen showed: SCU and stock level (1 out of stock ... 7 max)."""
+        self.data[f"stock|{tid}|{commodity}|{side}"] = {"scu": scu, "level": level, "ts": ts}
+
     def prune(self):
         cut = time.time() - KEEP_DAYS * 86400
         for k in [k for k, v in self.data.items() if v.get("ts", 0) < cut]:
@@ -121,6 +151,8 @@ class SeenPrices:
 
     def items(self):
         for k, v in self.data.items():
+            if k.startswith("stock|"):
+                continue
             tid, commodity, side = k.split("|", 2)
             try:
                 tid = int(tid)
@@ -145,5 +177,18 @@ class SeenPrices:
             row.setdefault("_uex_" + field, row.get(field))
             row[field] = v["price"]
             row["_seen_" + side] = v["ts"]
+            n += 1
+        for k, v in self.data.items():
+            if not k.startswith("stock|"):
+                continue
+            _, tid, commodity, side = k.split("|", 3)
+            try:
+                tid = int(tid)
+            except ValueError:
+                pass
+            row = next((p for p in index.get(tid, []) if same_commodity(p.get("commodity_name"), commodity)), None)
+            if row is None or v["ts"] <= float(row.get("date_modified") or 0):
+                continue
+            row["_stock_" + side] = v  # read by tradeplan.Market
             n += 1
         return n

@@ -19,6 +19,16 @@ Starboard now reads every commodity buy and sell from Game.log as it happens.
 - **RUN tracking:** on a trade run, each buy and sell at the current stop gets a tick with the real amount and price, and Starboard tells you if it was better or worse than planned. The RUN header shows your real profit so far.
 - Trades still go in the ledger with the exact amounts, as before.
 
+## New: terminal scan (stock and demand)
+
+Open a commodity terminal and press **Ctrl+Shift+T** (or SCAN TERMINAL under HAUL > FINDER). Starboard reads the screen with Windows' built-in text recognition:
+
+- **BUY tab:** how much of each good the terminal has. FINDER won't plan buying more than that, and skips goods that are out of stock.
+- **LOCAL MARKET VALUE tab:** how full the terminal is. FINDER skips selling to a terminal that's at Max Inventory for that good.
+- Prices are not read from the screen yet (the price font doesn't read reliably). They still come from UEX and your own trades.
+- **FROM SCREENSHOT** reads a saved screenshot instead of the screen.
+- Each scan's picture is kept in your Starboard data folder (terminal_scans) to help improve screen reading later.
+
 ## Fixed
 
 - **Stanton and Nyx jump point:** Starboard's map still had it as the old Magnus jump point, so routes between Stanton and Nyx went the long way through Pyro. The jump point between Stanton and Nyx is now on the map, along with the gateway stations at each end of every jump point, so you can target them and trade routes measure the real distance. DATA UPDATE keeps it that way.
