@@ -10195,6 +10195,8 @@ class App:
             self._gl_purchase(ev, fresh)
         elif t == "inv_action":
             S["inv_ts"] = ev["ts"]
+        elif t == "trade_fail":
+            self._gl_trade_fail(ev, fresh)
         elif t == "attach":
             if not (S["handle"] and ev["player"] != S["handle"]):
                 self._gl_attach(ev, fresh)
@@ -10543,6 +10545,10 @@ class App:
                       "out" if ev["side"] == "buy" else "in")
         place = self.gl_session.get("place")
         arm = self.gl_session.get("armistice") if self.gl_session.get("arm_seen") else None
+        rec = {"ts": ev["ts"], "side": ev["side"], "entry": None, "what": what, "name": name, "scu": ev["scu"],
+               "failed": False}  # until the game turns it down, if it does
+        self._gl_open_trades = (getattr(self, "_gl_open_trades", []) + [rec])[-40:]
+        ev["_rec"] = rec
         if name:
             self._gl_seen(ev, name, place, fresh, arm)
         entry = None
@@ -10553,6 +10559,7 @@ class App:
                                      f"GAME {what}", estimate=False, source="gamelog",
                                      where=self.gl_session.get("place") or shop_txt, when=ev["ts"])
             self.gl_pending = {"ts": ev["ts"], "entry": entry["id"] if entry else None, "what": what}
+        rec["entry"] = entry["id"] if entry else None
         if not name:
             def done(value, eid=entry["id"] if entry else None, guid=ev["guid"]):
                 n = (value or {}).get("name")
@@ -10574,6 +10581,39 @@ class App:
                 self.gl_q.put(("call", apply))
             self.gl_lookups.lookup("commodity", ev["guid"], done)
 
+    def _gl_trade_fail(self, ev, fresh):
+        """The game turned down a buy or sell (e.g. CargoRemovalFailed when automatic unloading can't move
+        the boxes). Undo what Starboard logged for the latest attempt: ledger, fee, RUN tick, cargo."""
+        recs = [r for r in getattr(self, "_gl_open_trades", [])
+                if r["side"] == ev["side"] and not r["failed"] and r["ts"] <= ev["ts"] + 1]
+        if not recs:
+            return
+        rec = recs[-1]
+        rec["failed"] = True
+        for eid in (rec.get("entry"), rec.get("fee")):
+            if eid and self.ledger.get(eid):
+                self.ledger.delete(eid)
+        self._fill_ledger()
+        cargo = self.gl_session.setdefault("cargo", {})
+        if rec.get("name"):
+            cargo[rec["name"]] = max(0.0, cargo.get(rec["name"], 0) + (-rec["scu"] if rec["side"] == "buy" else rec["scu"]))
+        r = self.run
+        if r and rec.get("run"):
+            i, act = rec["run"]
+            if i < len(r["stops"]) and act in r["stops"][i].get("actual", []):
+                r["stops"][i]["actual"].remove(act)
+                r["actual_net"] = sum(a["amount"] * (1 if a["side"] == "sell" else -1)
+                                      for st in r["stops"] for a in st.get("actual", []))
+                if r["i"] > i:  # it had finished the run: go back to that stop
+                    r["i"], r["arrived"] = i, True
+                self._run_save()
+                self._fill_run()
+        why = {"CargoRemovalFailed": "the boxes couldn't be moved"}.get(ev["result"], ev["result"])
+        self._gl_feed(ev["ts"], "TRADE", f"Game turned down: {rec['what']} ({why}). Taken out of the ledger.", "warn")
+        if fresh:
+            self._hk_say(f"{'Sale' if rec['side'] == 'sell' else 'Purchase'} didn't go through ({why}): "
+                         "not counted", ok=False)
+
     def _gl_seen(self, ev, name, place, fresh, arm=None):
         """A buy or sell in Game.log: keep its exact price for that terminal, and tick it off the RUN."""
         price = tradelog.unit_price(ev)
@@ -10593,7 +10633,8 @@ class App:
             return
         if tid is None:
             if fresh and ev.get("autoload"):
-                self._gl_autoload(ev, name, None)
+                self.root.after(4000, lambda: None if (ev.get("_rec") or {}).get("failed")
+                                else self._gl_autoload(ev, name, None))
             return
         seen = getattr(td, "seen", None) or tradelog.SeenPrices(self.world.user_dir)
         td.seen = seen
@@ -10625,7 +10666,8 @@ class App:
         if fresh:
             self._run_trade(ev, uname, price, tid)
             if ev.get("autoload"):
-                self._gl_autoload(ev, uname, tid)
+                self.root.after(4000, lambda: None if (ev.get("_rec") or {}).get("failed")
+                                else self._gl_autoload(ev, uname, tid))
 
     def _run_stop_is(self, stop, t=None, place=None):
         """Is this run stop the terminal t (or the place Game.log names)?"""
@@ -10682,8 +10724,11 @@ class App:
             stop = self._run_stop()
         verb = "BUY" if ev["side"] == "buy" else "SELL"
         acts = stop.setdefault("actual", [])
-        acts.append({"side": ev["side"], "commodity": name, "scu": ev["scu"], "price": price, "amount": ev["amount"],
-                     "ts": ev["ts"]})
+        act = {"side": ev["side"], "commodity": name, "scu": ev["scu"], "price": price, "amount": ev["amount"],
+               "ts": ev["ts"]}
+        acts.append(act)
+        if ev.get("_rec") is not None:
+            ev["_rec"]["run"] = (r["i"], act)
         planned = [a for a in stop.get("actions", []) if a.startswith(verb + " ")
                    and tradelog.same_commodity(re.sub(r"^\w+ [\d.,]+ SCU (.+?) at .*$", r"\1", a), name)]
         r["arrived"] = True
@@ -10796,9 +10841,11 @@ class App:
             if not amt or amt <= 0:
                 ent.focus_set()
                 return
-            self._ledger_log(ledger.EXPENSE, "Cargo loading", amt,
-                             f"GAME Automatic {verb}: {ev['scu']:g} SCU {name} at {where}", estimate=False,
-                             source="gamelog", where=where, when=ev["ts"])
+            fe = self._ledger_log(ledger.EXPENSE, "Cargo loading", amt,
+                                  f"GAME Automatic {verb}: {ev['scu']:g} SCU {name} at {where}", estimate=False,
+                                  source="gamelog", where=where, when=ev["ts"])
+            if ev.get("_rec") is not None and fe:
+                ev["_rec"]["fee"] = fe["id"]
             seen = getattr(self.trade, "seen", None) or tradelog.SeenPrices(self.world.user_dir)
             self.trade.seen = seen
             seen.record_fee(tid, ev["side"], amt, ev["scu"], ev["ts"])
@@ -12598,8 +12645,30 @@ class Overlay(tk.Toplevel):
                       fill=GREEN if here else CYAN, font=(F, 12, "bold"))
         c.create_text(w - 12, y0 + 8, anchor="ne", text="HERE" if here else "NEXT",
                       fill=GREEN if here else MUTED, font=(F, 8, "bold"))
-        for k, (txt, col) in enumerate(self.app._run_overlay_lines(stop, i)):
-            c.create_text(14, y0 + 26 + 16 * k, anchor="nw", text=clip_text(txt, 58), fill=col, font=(F, 8, "bold"))
+        for k, (txt, col) in enumerate(self._run_lines(stop, i)):
+            c.create_text(14, y0 + 26 + 16 * k, anchor="nw", text=txt, fill=col, font=(F, 8, "bold"))
+
+    def _run_lines(self, stop, i):
+        """The run's to-do lines, wrapped to the overlay's width (a long one takes two rows)."""
+        try:
+            import tkinter.font as tkfont
+            fnt = tkfont.Font(root=self, family=self.app.F_UI, size=8, weight="bold")
+            fits = lambda t: fnt.measure(t) <= self.W - 28
+        except Exception:
+            fits = lambda t: len(t) <= 58
+        rows = []
+        for txt, col in self.app._run_overlay_lines(stop, i):
+            words, cur = txt.split(" "), ""
+            for w in words:
+                trial = (cur + " " + w).strip()
+                if cur and not fits(trial):
+                    rows.append((cur, col))
+                    cur = "   " + w  # carry on, indented
+                else:
+                    cur = trial if not cur.startswith("   ") else cur + " " + w
+            if cur:
+                rows.append((cur, col))
+        return rows
 
     def _draw_scan(self, scan, y0, total_h):
         c, F, M = self.c, self.app.F_UI, self.app.F_MONO
@@ -12754,7 +12823,7 @@ class Overlay(tk.Toplevel):
         nav_h = self.H if parts.get("nav") else 0
         stack = []
         if run:
-            n_lines = len(app._run_overlay_lines(run["stops"][run["i"]], run["i"])) if run["i"] < len(run["stops"]) else 1
+            n_lines = len(self._run_lines(run["stops"][run["i"]], run["i"])) if run["i"] < len(run["stops"]) else 1
             stack.append(("run", 32 + 16 * max(1, n_lines)))
         for k in ("belt", "salvage", "refinery", "contract", "earnings"):
             if k in lists:

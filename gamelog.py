@@ -269,6 +269,10 @@ def parse(line):
         if m and (m[6] or "UEC").upper() in ("UEC", "AUEC"):
             ev = {"type": "purchase", "shop": m[1], "amount": float(m[2]), "guid": m[3].lower(),
                   "item": item_name(m[4]), "cls": m[4], "qty": int(m[5])}
+    elif "Commodity Transaction Response Error" in line:
+        m = re.search(r"result\[(\w+)\] type\[(\w+)\]", line)
+        if m:  # the game turned down a buy or sell it logged a moment ago
+            ev = {"type": "trade_fail", "result": m[1], "side": "buy" if m[2].lower().startswith("buy") else "sell"}
     elif "<AttachmentReceived>" in line:
         m = RE["attach"].search(line)
         if m:

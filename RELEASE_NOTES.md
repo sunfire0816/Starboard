@@ -19,7 +19,8 @@ Starboard now reads every commodity buy and sell from Game.log as it happens.
 - **RUN tracking:** on a trade run, each buy and sell at the current stop is checked against the plan. You get a tick when it's all done, or a warning like "did 60 of 96 SCU, 36 short" when you couldn't buy everything (buying in several goes is fine; they add up). Sells further along the route show how much you really have, and the RUN header shows your real profit so far and anything you're short on. Starboard also tells you if the price was better or worse than planned.
 - **Your own trade data:** every buy and sell is kept in your trade history along with what UEX said at the time, and the GAME LOG shows how far off UEX was. Prices you saw and stock you scanned are used wherever they're newer than UEX, and FINDER tells you how many it's using.
 - **FILL HOLD:** couldn't buy everything planned at a stop? If you don't buy more of it within 90 seconds, Starboard fills the hold by itself (or press FILL HOLD on the RUN tab, or **Ctrl+Shift+F** in game). It picks the best other good at that terminal that a later stop on your run buys for more, adds it to the run, and treats the good you couldn't get as sold out there for a few hours.
-- **Overlay:** the run shows one line per thing to buy or sell at the stop, with how much is done.
+- **Overlay:** the run shows one line per thing to buy or sell at the stop, with how much is done. Long lines wrap instead of running off the edge.
+- **Turned-down trades:** when the game refuses a buy or sell (for example automatic unloading that can't move the boxes), Starboard takes it back out of the ledger, the RUN and your cargo, and doesn't ask for a fee.
 - **Runs finish by themselves** when everything at the last stop is done. Selling everything you actually had counts as done, even when you bought less than planned.
 - Trades still go in the ledger with the exact amounts, as before.
 
