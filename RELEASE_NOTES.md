@@ -21,6 +21,11 @@ Starboard now reads every commodity buy and sell from Game.log as it happens.
 - **FILL HOLD:** couldn't buy everything planned at a stop? Press FILL HOLD on the RUN tab (or **Ctrl+Shift+F** in game). Starboard picks the best other good at that terminal that a later stop on your run buys for more, adds it to the run, and treats the good you couldn't get as sold out there for a few hours.
 - Trades still go in the ledger with the exact amounts, as before.
 
+## New: loading fees and vendor buys
+
+- **Automatic loading fees:** when you buy or sell with automatic loading, Starboard asks what it cost (Game.log doesn't record the fee) and adds it to the ledger under Cargo loading. FINDER then takes your typical fee per SCU off the profit at terminals that load for you.
+- **Vendor buys:** food and drinks bought from a vendor (Game.log only shows them landing in your hand) go in the ledger at the UEX price, marked as an estimate. Pulling your own food out of your backpack isn't counted.
+
 ## New: choose where you trade
 
 FINDER has a new **WHERE** setting: **Anywhere**, **Armistice zones only** (stations and cities) or **Outside armistice only** (outposts). Routes outside armistice are marked [no armistice]. Starboard starts from the terminal type and learns each terminal from Game.log's armistice notices when you trade or scan there.

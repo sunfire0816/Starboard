@@ -82,6 +82,8 @@ class Market:
         self.when = when or core.utcnow()
         self.systems = set(systems)
         self.zone = zone or "any"
+        seen = getattr(td, "seen", None)
+        self.fee_rate = seen.fee_rate() if seen is not None else None  # automatic loading, per SCU
         self.jps = jump_points(td.world)
         self.buy, self.sell = {}, {}      # terminal id -> {commodity: (price, scu, age days)}
         self.sellers = {}                 # commodity -> [terminal ids that buy it from you]
@@ -215,11 +217,15 @@ class Market:
                 else:
                     boxes, _ = boxplan.split_load(boxplan.Space([(99, 99, 99)]), q, sizes)
             ages = [x for x in (age_a, age_b) if x is not None]
+            fees = 0.0
+            if self.fee_rate:
+                ends = sum(1 for t in (self.term(a), self.term(b)) if t is not None and t.auto_load)
+                fees = q * self.fee_rate * ends
             items.append({"commodity": name, "qty": q, "price_buy": pb, "price_sell": ps, "margin": margin,
-                          "profit": q * margin, "cost": q * pb, "limits": why,
+                          "profit": q * margin - fees, "cost": q * pb, "limits": why, "fees": fees,
                           "age_days": max(ages) if ages else None, "boxes": boxes})
             left -= q
-            profit += q * margin
+            profit += q * margin - fees
             cost += q * pb
             if money is not None:
                 money -= q * pb

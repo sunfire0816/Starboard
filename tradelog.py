@@ -155,6 +155,16 @@ class SeenPrices:
         self.data[f"stock|{tid}|{commodity}|{side}"] = {"scu": scu, "level": level, "ts": ts,
                                                         "until": ts + hours * 3600, "source": source}
 
+    def record_fee(self, tid, side, amount, scu, ts):
+        """What automatic loading (buy) or unloading (sell) cost you; Game.log doesn't record it."""
+        self.data[f"fee|{ts:.3f}"] = {"tid": tid, "side": side, "amount": amount, "scu": scu, "ts": ts}
+
+    def fee_rate(self):
+        """Typical automatic loading fee in aUEC per SCU from the ones you entered (None if none)."""
+        rates = sorted(v["amount"] / v["scu"] for k, v in self.data.items()
+                       if k.startswith("fee|") and v.get("scu"))
+        return rates[len(rates) // 2] if rates else None
+
     def record_armistice(self, tid, inside, ts):
         """Game.log said you were (or were not) in an armistice zone while trading at this terminal."""
         self.data[f"arm|{tid}"] = {"armistice": bool(inside), "ts": ts}
@@ -187,7 +197,7 @@ class SeenPrices:
     def counts(self):
         """(prices, stock readings) of your own that are in use now."""
         now = time.time()
-        prices = sum(1 for k in self.data if not k.startswith(("stock|", "arm|")))
+        prices = sum(1 for k in self.data if not k.startswith(("stock|", "arm|", "fee|")))
         stock = sum(1 for k, v in self.data.items() if k.startswith("stock|") and v.get("until", 0) > now)
         return prices, stock
 
@@ -210,7 +220,7 @@ class SeenPrices:
 
     def items(self):
         for k, v in self.data.items():
-            if k.startswith(("stock|", "arm|")):
+            if k.startswith(("stock|", "arm|", "fee|")):
                 continue
             tid, commodity, side = k.split("|", 2)
             try:

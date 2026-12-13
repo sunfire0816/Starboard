@@ -21,7 +21,7 @@ INCOME_CATEGORIES = ["Trade sale", "Contract payout", "Mining sale", "Salvage sa
                      "Mission reward", "Item sale", "Transfer in", "Other income"]
 EXPENSE_CATEGORIES = ["Trade purchase", "Fuel", "Repairs and restock", "Ammunition", "Ship purchase",
                       "Ship rental", "Ship insurance claim", "Item purchase", "Refining", "Fines",
-                      "Hangar fees", "Transfer out", "Other expense"]
+                      "Hangar fees", "Cargo loading", "Transfer out", "Other expense"]
 ALL_CATEGORIES = INCOME_CATEGORIES + EXPENSE_CATEGORIES
 
 PERIODS = ["Today", "Last 7 days", "Last 30 days", "All time"]

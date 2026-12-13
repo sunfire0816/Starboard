@@ -3865,9 +3865,18 @@ class App:
             "hour). Each leg fills your hold with the best mix the terminal has in stock and the next one will "
             "take, within your budget (profit from earlier legs adds to it). Amber means prices over a week old; "
             "prices from your own buys and sells in game replace older UEX ones. "
-            "Select a route and click START RUN." + stale + self._finder_own_text() + self._finder_box_text()))
+            "Select a route and click START RUN." + stale + self._finder_own_text() + self._finder_box_text()
+            + self._finder_fee_text()))
         if t.get_children():
             t.selection_set(t.get_children()[0])
+
+    def _finder_fee_text(self):
+        seen = getattr(self.trade, "seen", None) if self.trade else None
+        rate = seen.fee_rate() if seen is not None else None
+        if not rate:
+            return ""
+        return (f" Profits take off automatic loading at about {rate:,.1f} aUEC per SCU (from the fees you "
+                "entered) where the terminal loads for you.")
 
     def _finder_box_text(self):
         ship = self._cargo_ship()
@@ -10026,7 +10035,13 @@ class App:
         elif t == "trade":
             self._gl_trade(ev, fresh)
         elif t == "purchase":
+            S["shop_ts"] = ev["ts"]
             self._gl_purchase(ev, fresh)
+        elif t == "inv_action":
+            S["inv_ts"] = ev["ts"]
+        elif t == "attach":
+            if not (S["handle"] and ev["player"] != S["handle"]):
+                self._gl_attach(ev, fresh)
         elif t == "tx_error":
             p = self.gl_pending
             if p and 0 <= ts - p["ts"] < 10:
@@ -10421,6 +10436,8 @@ class App:
             hotkeys_win.log(f"trade log: {e!r}")
             return
         if tid is None:
+            if fresh and ev.get("autoload"):
+                self._gl_autoload(ev, name, None)
             return
         seen = getattr(td, "seen", None) or tradelog.SeenPrices(self.world.user_dir)
         td.seen = seen
@@ -10451,6 +10468,8 @@ class App:
             seen.save()
         if fresh:
             self._run_trade(ev, uname, price, tid)
+            if ev.get("autoload"):
+                self._gl_autoload(ev, uname, tid)
 
     def _run_trade(self, ev, name, price, tid):
         """Match a live trade to the current RUN stop and record what really happened."""
@@ -10494,6 +10513,102 @@ class App:
                     key = self._hotkey_map().get("fill_hold")
                     msg += f". Can't get more? FILL HOLD{f' ({key})' if key else ''}"
         self._hk_say(msg)
+
+    # -- vendors (food stalls, drink carts): Game.log only shows the item landing in your hand
+    def _vendor_name(self, cls):
+        name = gamelog.item_name(cls)
+        if gamelog.TEXT and not gamelog.TEXT.item(cls):  # a variant the game text doesn't name: try the first one
+            for alt in (re.sub(r"_\d+_([a-z])$", r"_1_\1", cls), re.sub(r"_\d+_([a-z])$", r"_01_\1", cls)):
+                if alt != cls and gamelog.TEXT.item(alt):
+                    return gamelog.TEXT.item(alt)
+        return name
+
+    def _vendor_price(self, name, place):
+        """(UEX price, where) for an item bought from a vendor here, or (None, None)."""
+        try:
+            if getattr(self, "shopdata", None) is None:
+                self.shopdata = shop.ShopData(self.trade)
+            if not self.shopdata.loaded:
+                self.shopdata.reload()
+        except Exception:
+            return None, None
+        key = tradelog._norm(name)
+        prod = next((p for (kind, n), p in self.shopdata.products.items() if kind == "item" and tradelog._norm(n) == key),
+                    None)
+        if prod is None or not prod.offers:
+            return None, None
+        here = {t.id for t, _s in tradelog.terminals_at(self.trade, place)} if place else set()
+        local = [(t, v) for t, v, _age in prod.offers if getattr(t, "id", None) in here and v]
+        if local:
+            t, v = min(local, key=lambda x: x[1])
+            return v, t.name
+        vals = sorted(v for _t, v, _a in prod.offers if v)
+        return (vals[len(vals) // 2], None) if vals else (None, None)
+
+    def _gl_attach(self, ev, fresh):
+        """Food or a drink landing in your hand with no shop purchase and no inventory move just before
+        it: bought from a vendor. Logged at the UEX price (marked as an estimate)."""
+        S = self.gl_session
+        if not re.match(r"(food|drink)_", ev["cls"], re.I) or "hand" not in ev["port"].lower():
+            return
+        ts = ev["ts"]
+        if ts - S.get("inv_ts", 0) < 10 or ts - S.get("shop_ts", 0) < 15:
+            return  # your own food from your backpack, or a kiosk buy already logged
+        name = self._vendor_name(ev["cls"])
+        price, where = self._vendor_price(name, S.get("place")) if self.trade and self.trade.loaded else (None, None)
+        what = f"{name} from a vendor" + (f" ({where})" if where else "")
+        self._gl_feed(ts, "SHOP", f"{what}: " + (f"{ledger.money(price)} (UEX price)" if price else "price unknown"),
+                      "out")
+        if fresh and price and self.gl_opt["gl_shopping"].get() and self._gl_once(f"vend:{ts:.3f}"):
+            self._ledger_log(ledger.EXPENSE, "Item purchase", price, f"GAME {what} (UEX price)", estimate=True,
+                             source="gamelog", where=S.get("place") or where, when=ts)
+
+    # -- automatic cargo loading: Game.log marks it but doesn't show the fee, so Starboard asks
+    def _gl_autoload(self, ev, name, tid):
+        key = f"fee:{ev['ts']:.3f}"
+        if not self._gl_once(key):
+            return
+        t = self.trade.terminals.get(tid) if tid is not None and self.trade else None
+        where = t.name if t else (self.gl_session.get("place") or "this terminal")
+        verb = "loading" if ev["side"] == "buy" else "unloading"
+        hk = f"Autoload fee? Type it in Starboard ({ev['scu']:g} SCU at {where})"
+        self._hk_say(hk)
+        dlg = tk.Toplevel(self.root)
+        dlg.title("Cargo loading fee")
+        dlg.configure(bg=PANEL)
+        dlg.attributes("-topmost", True)
+        dlg.resizable(False, False)
+        self._lbl(dlg, f"What did automatic {verb} cost?", 11, FG, bold=True).pack(anchor="w", padx=14, pady=(12, 2))
+        self._lbl(dlg, f"{ev['scu']:g} SCU {name} at {where}. Game.log doesn't record the fee, so type it here "
+                       "and Starboard adds it to the ledger and to FINDER's profit.", 9, MUTED,
+                  wraplength=360).pack(anchor="w", padx=14)
+        row = tk.Frame(dlg, bg=PANEL)
+        row.pack(fill="x", padx=14, pady=10)
+        var = tk.StringVar()
+        ent = ttk.Entry(row, textvariable=var, width=14)
+        ent.pack(side="left")
+        self._lbl(row, "aUEC", 9, MUTED).pack(side="left", padx=6)
+
+        def save(_e=None):
+            amt = ledger.parse_amount(var.get())
+            if not amt or amt <= 0:
+                ent.focus_set()
+                return
+            self._ledger_log(ledger.EXPENSE, "Cargo loading", amt,
+                             f"GAME Automatic {verb}: {ev['scu']:g} SCU {name} at {where}", estimate=False,
+                             source="gamelog", where=where, when=ev["ts"])
+            seen = getattr(self.trade, "seen", None) or tradelog.SeenPrices(self.world.user_dir)
+            self.trade.seen = seen
+            seen.record_fee(tid, ev["side"], amt, ev["scu"], ev["ts"])
+            seen.save()
+            self._gl_feed(ev["ts"], "FEE", f"Automatic {verb} at {where}: {ledger.money(amt)} "
+                                           f"({amt / max(ev['scu'], 1):,.1f} per SCU)", "out")
+            dlg.destroy()
+
+        ttk.Button(row, text="SAVE", command=save).pack(side="left", padx=(8, 4))
+        ttk.Button(row, text="SKIP", command=dlg.destroy).pack(side="left")
+        ent.bind("<Return>", save)
+        ent.focus_set()
 
     def _gl_purchase(self, ev, fresh):
         shop_txt = self._gl_shop(ev["shop"])

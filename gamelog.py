@@ -180,6 +180,8 @@ RE = {
     "ibuy": re.compile(r"Send(?:Shop|StandardItem)BuyRequest> .*?shopName\[([^\]]*)\].*?client_price\[([\d.]+)\]"
                        r".*?itemClassGUID\[(" + UUID + r")\] itemName\[([^\]]*)\] quantity\[(\d+)\]"
                        r"(?:.*?currencyType\[(\w+)\])?"),
+    "attach": re.compile(r"<AttachmentReceived> Player\[([^\]]+)\] Attachment\[[^,\]]+, ([^,\]]+), \d+\] "
+                         r"Status\[(\w+)\] Port\[([^\]]+)\]"),
     "ship_free": re.compile(r"<Vehicle Control Flow> .*?releasing control token for '([^']+)'"),
     "route": re.compile(r"<Calculate Route> .*?\| ([A-Z]{3,5}_[A-Za-z0-9_]+?)\[\d+\]\|CSCItemNavigation::CalculateRoute\|"
                         r"Projected Start Location is (\S+)"),
@@ -247,12 +249,17 @@ def parse(line):
         m = RE["cbuy"].search(line)
         if m:
             q = float(m[4]) / (100 if (m[5] or "cSCU") == "cSCU" else 1)
-            ev = {"type": "trade", "side": "buy", "shop": m[1], "amount": float(m[2]), "guid": m[3].lower(), "scu": q}
+            ev = {"type": "trade", "side": "buy", "shop": m[1], "amount": float(m[2]), "guid": m[3].lower(), "scu": q,
+                  "autoload": "autoLoading[1]" in line}
+            bm = re.search(r"boxSize\[([\d.]+)\] \| unitAmount\[(\d+)\]", line)
+            if bm:
+                ev["boxes"] = {int(float(bm[1])): int(bm[2])}
     elif "SendCommoditySellRequest" in line:
         m = RE["csell"].search(line)
         if m:
             q = float(m[4]) / (100 if m[5] == "cSCU" else 1)
-            ev = {"type": "trade", "side": "sell", "shop": m[1], "amount": float(m[2]), "guid": m[3].lower(), "scu": q}
+            ev = {"type": "trade", "side": "sell", "shop": m[1], "amount": float(m[2]), "guid": m[3].lower(), "scu": q,
+                  "autoload": "autoLoading[1]" in line}
     elif "LoadShopInventoryData" in line:
         m = RE["cshop"].search(line)
         if m:
@@ -262,6 +269,13 @@ def parse(line):
         if m and (m[6] or "UEC").upper() in ("UEC", "AUEC"):
             ev = {"type": "purchase", "shop": m[1], "amount": float(m[2]), "guid": m[3].lower(),
                   "item": item_name(m[4]), "cls": m[4], "qty": int(m[5])}
+    elif "<AttachmentReceived>" in line:
+        m = RE["attach"].search(line)
+        if m:
+            ev = {"type": "attach", "player": m[1], "cls": m[2], "status": m[3], "port": m[4]}
+    elif ("<Inventory Quick Equip Request>" in line or "<Inventory Mgmt Request Queued>" in line or
+          "<Add Inventory Management Move>" in line or "<EquipItem>" in line):
+        ev = {"type": "inv_action"}  # moving your own things: not a purchase
     elif "<CLocalMissionPhaseMarker::CreateMarker>" in line:
         m = RE["marker"].search(line)
         if m:
