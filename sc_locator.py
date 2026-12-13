@@ -3660,7 +3660,8 @@ class App:
         def work():
             try:
                 raw, clean, png = terminal_scan.scan(self.world.user_dir, image=image)
-                q.put(("ok", terminal_scan.read(raw, clean, names), png))
+                bal = (terminal_scan.find_balance(raw), terminal_scan.find_balance(clean))
+                q.put(("ok", terminal_scan.read(raw, clean, names) + (bal,), png))
             except Exception as e:
                 q.put(("err", e, None))
 
@@ -3676,10 +3677,79 @@ class App:
                 if hasattr(self, "lbl_fin"):
                     self.lbl_fin.configure(text=f"The scan did not work: {val}", fg=AMBER)
                 return
+            if not image:
+                self._scan_balance(*val[2])
             self._scan_terminal_done(val[0], val[1], place, here, from_file=bool(image))
 
         threading.Thread(target=work, daemon=True).start()
         self.root.after(200, poll)
+
+    # -- keeping the ledger's balance in step with the game
+    BALANCE_AUTO = 0.05  # true up by itself when the terminal and the ledger are this close
+
+    def _scan_balance(self, raw, clean):
+        """CURRENT BALANCE read off a terminal. Both readings agree and it's close to the ledger: true up.
+        Read but unsure: ask. Nothing read: do nothing."""
+        cands = set(raw) | set(clean)
+        if not cands:
+            return
+        L = self.ledger
+        led = L.balance()
+        agree = set(raw) & set(clean)
+        if L.has_balance() and led > 0:
+            pool = agree or cands
+            best = min(pool, key=lambda v: abs(v - led))
+            if agree and abs(best - led) <= led * self.BALANCE_AUTO:
+                if abs(best - led) >= 1:
+                    L.set_balance(best, where=self._where_text())
+                    self._fill_ledger()
+                    msg = f"Balance check: the terminal shows {ledger.money(best)}, ledger moved {ledger.short_money(best - led)}"
+                    self._gl_feed(time.time(), "LEDGER", msg, "hi")
+                    self._hk_say(msg)
+                return
+            self._ask_balance("The terminal showed this balance, but Starboard isn't sure it read it right.", best)
+        else:
+            self._ask_balance("Starboard read your balance off the terminal. Is this right?",
+                              max(agree or cands))
+
+    def _ask_balance(self, why, guess=None):
+        """Small window: what's your balance? Saving adds a balance check entry for the difference."""
+        if getattr(self, "_bal_dlg", None) is not None and self._bal_dlg.winfo_exists():
+            return
+        L = self.ledger
+        dlg = self._bal_dlg = tk.Toplevel(self.root)
+        dlg.title("Balance check")
+        dlg.configure(bg=PANEL)
+        dlg.attributes("-topmost", True)
+        dlg.resizable(False, False)
+        self._lbl(dlg, "What's your aUEC balance?", 11, FG, bold=True).pack(anchor="w", padx=14, pady=(12, 2))
+        self._lbl(dlg, f"{why} The ledger says {ledger.money(L.balance())}. Saving adds a balance check entry "
+                       "for the difference, so anything Game.log didn't record is covered.", 9, MUTED,
+                  wraplength=380).pack(anchor="w", padx=14)
+        row = tk.Frame(dlg, bg=PANEL)
+        row.pack(fill="x", padx=14, pady=10)
+        var = tk.StringVar(value=f"{guess:,}" if guess else "")
+        ent = ttk.Entry(row, textvariable=var, width=16)
+        ent.pack(side="left")
+        self._lbl(row, "aUEC", 9, MUTED).pack(side="left", padx=6)
+
+        def save(_e=None):
+            amt = ledger.parse_amount(var.get())
+            if amt is None or amt < 0:
+                ent.focus_set()
+                return
+            before = L.balance()
+            if L.set_balance(amt, where=self._where_text()):
+                self._fill_ledger()
+                self._gl_feed(time.time(), "LEDGER", f"Balance check: {ledger.money(amt)} "
+                                                     f"({ledger.short_money(amt - before)} against the ledger)", "hi")
+            dlg.destroy()
+
+        ttk.Button(row, text="SAVE", command=save).pack(side="left", padx=(8, 4))
+        ttk.Button(row, text="SKIP", command=dlg.destroy).pack(side="left")
+        ent.bind("<Return>", save)
+        ent.focus_set()
+        ent.select_range(0, "end")
 
     def _scan_terminal_done(self, tab, goods, place, here, from_file=False):
         td = self.trade
@@ -9724,15 +9794,17 @@ class App:
         self.gl_opt = {}
         for key, label, default in (("gl_trades", "TRADES", True), ("gl_shopping", "SHOP BUYS", True),
                                     ("gl_contracts", "CONTRACT PAYOUTS", True),
-                                    ("gl_bounties", "BOUNTIES", True), ("gl_ship", "MY SHIP", True)):
+                                    ("gl_bounties", "BOUNTIES", True), ("gl_ship", "MY SHIP", True),
+                                    ("gl_balance_ask", "BALANCE AT LOGOUT", True)):
             v = tk.BooleanVar(value=st.get(key, default))
             self.gl_opt[key] = v
             cb = ttk.Checkbutton(opts, text=label, variable=v, style="Panel.TCheckbutton",
                                  command=lambda k=key, var=v: self._save_setting(k, var.get()))
             cb.pack(side="left", padx=(0, 10))
         self._tip(opts, "What Starboard does with the game log: put commodity trades, shop purchases and contract "
-                        "payouts in your ledger with the exact amounts, add bounty contracts to COMBAT, and switch "
-                        "MY SHIPS to the ship you are flying (when it is in your hangar).")
+                        "payouts in your ledger with the exact amounts, add bounty contracts to COMBAT, switch "
+                        "MY SHIPS to the ship you are flying (when it is in your hangar), and ask for your balance "
+                        "when you close the game so the ledger stays right.")
 
         self._section(parent, "contracts this session", ORANGE)
         self.tree_glc = self._tree(parent, [("title", "CONTRACT", 330), ("st", "STATUS", 90), ("reward", "REWARD", 100),
@@ -9989,6 +10061,8 @@ class App:
         elif t == "quit":
             S["joined"] = None
             self._gl_feed(ts, "GAME", "Game closed", "dim")
+            if fresh and self.gl_opt.get("gl_balance_ask") is not None and self.gl_opt["gl_balance_ask"].get():
+                self._ask_balance("You just closed the game: what did your mobiGlas show last?")
             ss = self.gl_store["sessions"]
             if ss and ss[-1].get("end") is None and ts >= ss[-1]["start"]:
                 ss[-1]["end"] = ts

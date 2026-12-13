@@ -317,6 +317,31 @@ def parse(words, names):
     return tab, out
 
 
+BAL_NUM = re.compile(r"(\d{1,3}(?:[,.] ?\d{3})+|\d{4,10})")
+
+
+def find_balance(words):
+    """Numbers that may be the CURRENT BALANCE in the terminal's top corner. The ¤ in front can read as a
+    digit, so each reading also comes without its first digit. Returns a list of candidates (may be empty)."""
+    lines = lines_of(words)
+    out = []
+    for i, l in enumerate(lines):
+        if not re.search(r"bal[a-z]*nc", l["text"], re.I):
+            continue
+        near = [l] + [m for m in lines[i + 1:i + 4] if 0 <= m["y"] - l["y"] <= l["h"] * 3.5]
+        for m in near:
+            txt = re.sub(r"(?i)current\s*bal\w*:?", " ", m["text"])
+            for g in BAL_NUM.findall(txt.replace("O", "0").replace("o", "0")):
+                digits = re.sub(r"[^0-9]", "", g)
+                if len(digits) >= 4:
+                    out.append(int(digits))
+                    if len(digits) >= 5:
+                        out.append(int(digits[1:]))
+        if out:
+            break
+    return out
+
+
 def read(words_raw, words_clean, names):
     """Best of the two readings, good by good."""
     tab_a, a = parse(words_raw, names)
