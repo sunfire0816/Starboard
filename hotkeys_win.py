@@ -338,7 +338,8 @@ def claim_hotkeys():
 class HotkeyListener:
     """Watches F-keys with a low-level keyboard hook and calls on_key(name) from a
     background thread. Unlike RegisterHotKey, this still works while a game that
-    blocks hotkeys (Star Citizen does) has focus. The keys still reach the game."""
+    blocks hotkeys (Star Citizen does) has focus. Plain F-keys still reach the game; the key of a
+    Ctrl/Shift/Alt combo doesn't, so it can't also trigger a game binding."""
 
     WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP = 0x0100, 0x0104, 0x0101, 0x0105
     LLKHF_INJECTED = 0x10
@@ -351,6 +352,7 @@ class HotkeyListener:
         self._tid = None
         self._ready = threading.Event()
         self._down = set()
+        self._eaten = set()  # keys held back from the game until they're let go
         self._vk = {}
         for k in self.keys:
             parsed = parse_hotkey(k)
@@ -380,8 +382,16 @@ class HotkeyListener:
                             self._down.add(k.vkCode)
                             log(f"key {name}, active window: {foreground_process_name()}")
                             self.on_key(name)
+                        if name and parse_hotkey(name)[0]:
+                            # a Ctrl/Shift/Alt combo: keep its key from the game (Ctrl+Shift+T must not
+                            # also switch the helmet light). Plain F-keys still reach the game.
+                            self._eaten.add(k.vkCode)
+                            return 1
                     elif w_param in (self.WM_KEYUP, self.WM_SYSKEYUP):
                         self._down.discard(k.vkCode)
+                        if k.vkCode in self._eaten:
+                            self._eaten.discard(k.vkCode)
+                            return 1
         except Exception:
             log("hook error:\n" + traceback.format_exc())
         return user32.CallNextHookEx(None, n_code, w_param, l_param)
