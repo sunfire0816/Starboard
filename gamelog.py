@@ -69,7 +69,11 @@ def find_logs():
 
 
 # ------------------------------------------------------------------ making names readable
-RR = {"ARC_LEO": "Baijini Point", "HUR_LEO": "Everus Harbor", "CRU_LEO": "Seraphim Station",
+RR = {
+    # Pyro's rest stops (StarMap internal names rs_ext_pyroN_lM)
+    "P2_L4": "Checkmate", "P3_L1": "Starlight Service Station", "P3_L3": "Patch City", "P5_L2": "Gaslight",
+    "P5_L4": "Rod's Fuel 'N Supplies", "P5_L5": "Rat's Nest", "P6_L3": "Endgame", "P6_L4": "Dudley & Daughters",
+    "P6_L5": "Megumi Refueling","ARC_LEO": "Baijini Point", "HUR_LEO": "Everus Harbor", "CRU_LEO": "Seraphim Station",
       "MIC_LEO": "Port Tressler"}
 BODY = {"Stanton1": "Hurston", "Stanton1a": "Arial", "Stanton1b": "Aberdeen", "Stanton1c": "Magda",
         "Stanton1d": "Ita", "Stanton2": "Crusader", "Stanton2a": "Cellin", "Stanton2b": "Daymar",
@@ -95,9 +99,11 @@ def place_name(code):
     """'Stanton3_Area18' -> ('Area18', 'ArcCorp'); 'RR_ARC_L1' -> ('ARC-L1 station', 'ArcCorp')."""
     if not code:
         return "", ""
-    m = re.match(r"RR_([A-Z]+)_(\w+)$", code)
+    m = re.match(r"RR_([A-Z]+\d?)_(\w+)$", code)
     if m:
-        planet = {"ARC": "ArcCorp", "HUR": "Hurston", "CRU": "Crusader", "MIC": "microTech"}.get(m[1], "")
+        planet = {"ARC": "ArcCorp", "HUR": "Hurston", "CRU": "Crusader", "MIC": "microTech",
+                  "P1": "Pyro I", "P2": "Monox", "P3": "Bloom", "P4": "Pyro IV", "P5": "Pyro V",
+                  "P6": "Terminus"}.get(m[1], "")
         key = f"{m[1]}_{m[2]}"
         if key in RR:
             return RR[key], planet

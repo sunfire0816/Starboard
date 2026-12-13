@@ -3790,7 +3790,11 @@ class App:
         start_txt = self.fin_start.get().strip()
         start = None
         if start_txt == "Where I am":
-            start = tradeplan.start_terminals(td, self.here, systems)
+            here_at = [tt.id for tt in td.terminals_here(self.here) if tt.system in systems] if self.here else []
+            log_at = [t.id for t, _s in tradelog.terminals_at(td, self.gl_session.get("place"))
+                      if t.system in systems and t.available] if hasattr(self, "gl_session") else []
+            # where you are: the terminal F9 puts you at, else the place Game.log last named, else nearby ones
+            start = here_at or log_at or tradeplan.start_terminals(td, self.here, systems)
             if not start:
                 self.lbl_fin.configure(text="Press F9 in game so Starboard knows where you are, or pick START: "
                                             "Anywhere.", fg=AMBER)
@@ -3812,8 +3816,9 @@ class App:
         self._fin_routes = routes
         if not routes:
             self.lbl_fin.configure(fg=AMBER, text=(
-                "No profitable route found. Try more systems, fewer legs, START: Anywhere, a bigger budget, "
-                "WHERE: Anywhere, or turn off END WHERE I START."))
+                "No profitable route found" + (f" from {', '.join(sorted({td.terminals[i].name for i in start})[:3])}"
+                                           if start else "") + ". Try more systems, fewer legs, START: Anywhere, "
+                "a bigger budget, WHERE: Anywhere, or turn off END WHERE I START."))
             return
         m = tradeplan.Market(td, systems, zone=self._finder_zone())
         old_days = hauling.STALE_PRICE_DAYS

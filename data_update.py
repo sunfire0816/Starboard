@@ -434,7 +434,9 @@ def get_starmap(log):
             locs += got
         except Exception:
             pass  # locations are a bonus; containers are what matter
-    return bodies, locs, om, extra, starmap_pyro(items)
+    pyro = starmap_pyro(items)
+    pyro["stations"] = starmap_pyro_stations(bulk or [])
+    return bodies, locs, om, extra, pyro
 
 
 def merge_extra_pois(extra, vt_bodies, vt_locs, log=print, max_offset_km=2.0):
@@ -604,9 +606,57 @@ def starmap_pyro(items):
         pos = (_num(it.get("XCoord")) / 1000.0, _num(it.get("YCoord")) / 1000.0, _num(it.get("ZCoord")) / 1000.0)
         if typ == "Planet" and _num(it.get("BodyRadius")) > 0:
             out["bodies"][PYRO_NAMES.get(raw, raw)] = pos
+        elif typ == "Lagrange Point" and re.fullmatch(r"PYR\d L\d", raw):
+            out["bodies"][raw] = pos
         elif raw.startswith("Cluster "):
             out["clusters"][raw] = pos
     return out
+
+
+# StarMap gives Pyro's rest stops relative to their Lagrange point in a frame turned against
+# the game's; turning them this far matches both Checkmate and a /showlocation taken at Gaslight.
+PYRO_STATION_TURN = 274.77
+PYRO_STATIONS = {  # StarMap, Alpha 4.x: used when StarMap can't be reached
+    "Checkmate": ("PYR2 L4", -11023.679, -25541.091, 2570.931),
+    "Starlight Service Station": ("PYR3 L1", 10905.194, 4250.545, 1357.701),
+    "Patch City": ("PYR3 L3", 2281.205, -14897.444, 2752.554),
+    "Gaslight": ("PYR5 L2", -19125.581, 10432.691, 17665.446),
+    "Rod's Fuel 'N Supplies": ("PYR5 L4", -21100.6, -9275.477, -9518.769),
+    "Rat's Nest": ("PYR5 L5", -9820.982, 7015.084, 18513.515),
+    "Endgame": ("PYR6 L3", -14499.257, -19323.565, 2735.552),
+    "Dudley & Daughters": ("PYR6 L4", -25440.591, -23932.605, -10765.064),
+    "Megumi Refueling": ("PYR6 L5", 23515.49, -15603.579, 12705.743),
+}
+
+
+def starmap_pyro_stations(bulk):
+    """Pyro rest stops from StarMap's point list: name -> (Lagrange point, x, y, z km)."""
+    out = {}
+    for it in bulk or []:
+        if it.get("System") != "Pyro" or it.get("Type") != "RestStop":
+            continue
+        name, cont = str(it.get("PoiName") or "").strip(), str(it.get("Planet") or "").strip()
+        if name and re.fullmatch(r"PYR\d L\d", cont) and it.get("XCoord") not in (None, ""):
+            out[name] = (cont, _num(it.get("XCoord")), _num(it.get("YCoord")), _num(it.get("ZCoord")))
+    return out
+
+
+def fix_pyro_stations(locs, stations, log=print):
+    """Put Pyro's Lagrange point rest stops where they are. VerseTime lists most of them at the
+    Lagrange point's own position, which made them twice as far from the star as they are."""
+    n = 0
+    for r in locs:
+        hit = stations.get(r.get("name"))
+        if not hit or r.get("parentStar") != "Pyro" or r.get("parentBody") != hit[0]:
+            continue
+        x, y = _rot(hit[1], hit[2], PYRO_STATION_TURN)
+        new = (f"{x:.3f}", f"{y:.3f}", f"{hit[3]:.3f}")
+        if (r.get("coordinateX"), r.get("coordinateY"), r.get("coordinateZ")) != new:
+            r["coordinateX"], r["coordinateY"], r["coordinateZ"] = new
+            n += 1
+    if n:
+        log(f"Pyro: placed {n} rest stops at their Lagrange points (StarMap).")
+    return n
 
 
 def _rot(x, y, deg):
@@ -736,6 +786,8 @@ def run_update(data_dir, log=print, use_starmap=True, _vt=None, _sm=None, _lf=No
         extra_locs += got
         notes += [n.replace("StarMap", "Location Finder") for n in lf_notes]
     align_pyro(vt_bodies, vt_locs, sm[4] if sm and len(sm) > 4 else None, log)
+    fix_pyro_stations(vt_locs, ((sm[4] or {}).get("stations") or PYRO_STATIONS) if sm and len(sm) > 4 else
+                      PYRO_STATIONS, log)
     fix_jump_links(vt_bodies, vt_locs, log)
     if sm:
         nyx_bodies, nyx_locs, om = sm[:3]

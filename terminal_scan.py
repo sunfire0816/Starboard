@@ -22,7 +22,7 @@ import sys
 import time
 
 PS_SCRIPT = r"""
-param([int]$X = 0, [int]$Y = 0, [int]$W = 0, [int]$H = 0, [string]$Image = '', [string]$Out = '')
+param([int]$X = 0, [int]$Y = 0, [int]$W = 0, [int]$H = 0, [string]$Image = '', [string]$Out = '', [string]$Json = '')
 $ErrorActionPreference = 'Stop'
 try {
     Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class SCTDpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
@@ -109,7 +109,8 @@ try {
     $b = ReadLines $clean
     $big.Dispose(); $clean.Dispose()
     $json = [pscustomobject]@{ raw = $a; clean = $b } | ConvertTo-Json -Depth 4 -Compress
-    [Console]::Out.WriteLine('SCAN|' + $json); [Console]::Out.Flush()
+    [System.IO.File]::WriteAllText($Json, $json, (New-Object System.Text.UTF8Encoding $false))
+    [Console]::Out.WriteLine('SCAN|ok'); [Console]::Out.Flush()
 } catch {
     [Console]::Out.WriteLine('ERR|' + $_.Exception.Message); [Console]::Out.Flush()
 }
@@ -135,7 +136,13 @@ def scan(user_dir, image=None, region=None, timeout=40):
     folder = os.path.join(user_dir, "terminal_scans")
     os.makedirs(folder, exist_ok=True)
     out = os.path.join(folder, time.strftime("scan_%Y%m%d_%H%M%S.png"))
-    args = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Out", out]
+    result = os.path.join(user_dir, "terminal_scan_result.json")
+    try:
+        os.remove(result)
+    except OSError:
+        pass
+    args = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Out", out,
+            "-Json", result]
     if image:
         args += ["-Image", image]
     if region:
@@ -148,7 +155,8 @@ def scan(user_dir, image=None, region=None, timeout=40):
     for line in (p.stdout or "").splitlines():
         kind, _, text = line.partition("|")
         if kind == "SCAN":
-            d = json.loads(text)
+            with open(result, encoding="utf-8-sig") as f:
+                d = json.loads(f.read(), strict=False)  # OCR text can hold tabs and other control characters
             return _words(d.get("raw")), _words(d.get("clean")), out
         if kind == "ERR":
             raise RuntimeError(text)
@@ -267,6 +275,15 @@ def match_commodity(text, names):
 def parse(words, names):
     """Words from one scan -> (tab, [{'commodity', 'scu', 'level'}])."""
     lines = lines_of(words)
+    # names that wrap: 'Ship Ammunition -' + 'Size 7', 'Ship Decoy' + 'Countermeasures'
+    i = 0
+    while i < len(lines) - 1:
+        a, b = lines[i], lines[i + 1]
+        close = 0 <= b["y"] - (a["y"] + a["h"]) <= a["h"] * 0.8 and abs(b["x"] - a["x"]) <= a["h"] * 1.5
+        if close and (a["text"].rstrip().endswith("-") or re.match(r"(size \d|countermeasures)", b["text"], re.I)):
+            a = dict(a, text=a["text"].rstrip() + " " + b["text"].strip(), h=b["y"] + b["h"] - a["y"])
+            lines[i:i + 2] = [a]
+        i += 1
     tab = which_tab(lines)
     goods = []
     for l in lines:
@@ -312,7 +329,9 @@ def read(words_raw, words_clean, names):
             for k in ("scu", "level"):
                 if cur[k] is None:
                     cur[k] = g[k]
-    for g in merged.values():  # 'Out of Stock' means none, whatever the number read as
-        if g["level"] == 1 and g["scu"] is None:
+    for g in merged.values():
+        if g["level"] == 1:  # 'Out of Stock' means none, whatever the number read as
             g["scu"] = 0
+        elif g["level"] and g["level"] >= 3 and g["scu"] is not None and g["scu"] < 10:
+            g["scu"] = None  # 'Max Inventory' with 0 SCU: the number was misread, keep only the level
     return tab_a or tab_b, list(merged.values())
