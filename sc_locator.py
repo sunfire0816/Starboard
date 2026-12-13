@@ -4401,6 +4401,9 @@ class App:
             avg = sum(a["amount"] for a in got) / scu if scu else got[-1]["price"]
             if scu + 0.01 >= plan:
                 return f"\u2713 {action} [did {scu:g} SCU at {avg:,.2f}]"
+            held = self._run_held(good, before=i) if side == "sell" and i is not None else None
+            if held is not None and scu + 0.01 >= held:
+                return f"\u2713 {action} [sold all {scu:g} SCU you had at {avg:,.2f}]"
             filled = stop.get("filled", {}).get(good, 0)
             if filled and scu + filled + 0.01 >= plan:
                 return f"\u2713 {action} [did {scu:g} of {plan:g} SCU at {avg:,.2f}, the rest filled with other cargo]"
@@ -4411,6 +4414,54 @@ class App:
             if held is not None and held + 0.01 < plan:
                 return f"{action} [you have {held:g} SCU]"
         return action
+
+    def _run_action_done(self, action, stop, i):
+        """Is this BUY/SELL done (all of it, all you had to sell, or made up by FILL HOLD)?"""
+        m = self.ACTION_RE.match(action)
+        if not m:
+            return True
+        side, plan, good = m.group(1).lower(), float(m.group(2).replace(",", "")), m.group(3)
+        got = sum(a["scu"] for a in stop.get("actual", [])
+                  if a["side"] == side and tradelog.same_commodity(a["commodity"], good))
+        if side == "buy":
+            return got + stop.get("filled", {}).get(good, 0) + 0.01 >= plan
+        held = self._run_held(good, before=i)
+        return got + 0.01 >= plan or (held is not None and got + 0.01 >= held and got > 0) or held == 0
+
+    def _run_stop_done(self, i):
+        r = self.run
+        st = r["stops"][i]
+        return all(self._run_action_done(a, st, i) for a in st.get("actions", []))
+
+    OVERLAY_RUN_LINES = 6
+
+    def _run_overlay_lines(self, stop, i):
+        """Short lines for the overlay: one per thing to do here, with how it's going."""
+        out = []
+        for a in stop.get("actions", []):
+            m = self.ACTION_RE.match(a)
+            if not m:
+                out.append((re.sub(r" \([^)]*\)", "", a), AMBER))
+                continue
+            side, plan, good = m.group(1), float(m.group(2).replace(",", "")), m.group(3)
+            bx = re.search(r" in (\S+(?: \+ \S+)*) boxes", a)
+            base = f"{side} {plan:g} {good}" + (f"  ({bx.group(1)})" if bx else "")
+            got = sum(x["scu"] for x in stop.get("actual", [])
+                      if x["side"] == side.lower() and tradelog.same_commodity(x["commodity"], good))
+            if self._run_action_done(a, stop, i):
+                out.append(("\u2713 " + base, GREEN))
+            elif got:
+                out.append((f"{base}: {got:g} done, {plan - got:g} to go", AMBER))
+            else:
+                held = self._run_held(good, before=i) if side == "SELL" else None
+                out.append((base + (f" (you have {held:g})" if held is not None and held + 0.01 < plan else ""),
+                            AMBER))
+        if stop.get("load_note"):
+            out.append((stop["load_note"], MUTED))
+        if len(out) > self.OVERLAY_RUN_LINES:
+            out = out[:self.OVERLAY_RUN_LINES - 1] + [(f"+ {len(out) - self.OVERLAY_RUN_LINES + 1} more on the RUN tab",
+                                                       MUTED)]
+        return out
 
     def _run_held(self, good, before):
         """SCU of a good you hold going into stop `before`, from the buys and sells Game.log saw on
@@ -4435,7 +4486,27 @@ class App:
         hits = tradelog.terminals_at(self.trade, stop.get("name"))
         return hits[0][0].id if len(hits) == 1 else None
 
-    def _run_fill(self):
+    FILL_WAIT_S = 90  # a short buy not topped up within this long: fill the hold by itself
+
+    def _run_fill_later(self, i, good):
+        """After a buy that left the planned amount short: if no more of it is bought here soon, the
+        terminal has run out, so FILL HOLD runs by itself."""
+        token = object()
+        self._fill_token = token
+
+        def check():
+            r = self.run
+            if getattr(self, "_fill_token", None) is not token or not r or r["i"] != i:
+                return
+            st = r["stops"][i]
+            short = [a for a in st.get("actions", []) if a.startswith("BUY ") and a not in st.get("fill_actions", [])
+                     and not self._run_action_done(a, st, i)]
+            if short:
+                self._run_fill(auto=True)
+
+        self.root.after(self.FILL_WAIT_S * 1000, check)
+
+    def _run_fill(self, auto=False):
         """Fill the hold when a planned buy came up short: the best other good at this terminal that a
         later stop buys for more. The short goods are taken as sold out here for a few hours."""
         r, stop, td = self.run, self._run_stop(), self.trade
@@ -4552,8 +4623,10 @@ class App:
         self._run_save()
         self._fill_run()
         where = "the next stop" if j == i + 1 else f"stop {j + 1} ({sj['name']})"
-        self._hk_say(f"Fill hold: buy {q} SCU {name} here at {pb:,.2f}, sell at {where} for {ps:,.2f} "
-                     f"(+{ledger.short_money(profit)})")
+        self._hk_say(f"{'Hold not full, so ' if auto else ''}Fill hold: buy {q} SCU {name} here at {pb:,.2f}, "
+                     f"sell at {where} for {ps:,.2f} (+{ledger.short_money(profit)})")
+        if self.overlay:
+            self.overlay.refresh()
 
     def _run_short(self):
         """[(good, SCU short)] for buys on this run that came up short at stops already passed or here."""
@@ -4616,7 +4689,9 @@ class App:
             self._hk_say(f"Next stop: {stop['name']}")
         else:
             self._clear_target()
-            self._hk_say("Run complete")
+            net = r.get("actual_net")
+            self._hk_say("Run complete" + (f": {'+' if net >= 0 else ''}{ledger.short_money(net)} aUEC before fees"
+                                           if net is not None and any(s.get("actual") for s in r["stops"]) else ""))
 
     def _run_jump(self, _ev=None):
         sel = self.tree_run.selection()
@@ -10074,7 +10149,7 @@ class App:
                 if fresh and self.run and self.run_auto.get():
                     j = self._run_find_stop(place=ev["name"])
                     if j is not None:
-                        self._run_jump(j)
+                        self._run_goto(j)
                         self._hk_say(f"Arrived: {self._run_stop()['name']}")
                 self._gl_feed(ts, "LOCATION", ev["name"] + (f" ({ev['body']})" if ev["body"] else ""), "hi")
         elif t == "armistice":
@@ -10582,7 +10657,7 @@ class App:
                 return j
         return None
 
-    def _run_jump(self, j):
+    def _run_goto(self, j):
         """Move the run on to stop j (you are there) and mark it reached."""
         r = self.run
         if not r or j is None or j <= r["i"]:
@@ -10603,7 +10678,7 @@ class App:
             j = self._run_find_stop(t)
             if j is None:
                 return
-            self._run_jump(j)  # you traded at a later stop: the run follows you there
+            self._run_goto(j)  # you traded at a later stop: the run follows you there
             stop = self._run_stop()
         verb = "BUY" if ev["side"] == "buy" else "SELL"
         acts = stop.setdefault("actual", [])
@@ -10616,6 +10691,11 @@ class App:
         r["actual_net"] = net
         self._run_save()
         self._fill_run()
+        if r["i"] == len(r["stops"]) - 1 and self._run_stop_done(r["i"]):
+            self._run_step(1)  # last stop done: the run is complete
+            return
+        if ev["side"] == "buy":
+            self._run_fill_later(r["i"], name)
         msg = f"{'Bought' if ev['side'] == 'buy' else 'Sold'} {ev['scu']:g} SCU {name} at {price:,.2f}"
         if planned:
             m = re.search(r" at ([\d,]+\.?\d*)", planned[0])
@@ -12518,9 +12598,8 @@ class Overlay(tk.Toplevel):
                       fill=GREEN if here else CYAN, font=(F, 12, "bold"))
         c.create_text(w - 12, y0 + 8, anchor="ne", text="HERE" if here else "NEXT",
                       fill=GREEN if here else MUTED, font=(F, 8, "bold"))
-        todo = "  ·  ".join(re.sub(r" \([^)]*\)", "", a) for a in stop["actions"])  # drop contract names
-        c.create_text(14, y0 + 26, anchor="nw", text=clip_text(todo, 96), width=w - 28,
-                      fill=AMBER, font=(F, 8, "bold"))
+        for k, (txt, col) in enumerate(self.app._run_overlay_lines(stop, i)):
+            c.create_text(14, y0 + 26 + 16 * k, anchor="nw", text=clip_text(txt, 58), fill=col, font=(F, 8, "bold"))
 
     def _draw_scan(self, scan, y0, total_h):
         c, F, M = self.c, self.app.F_UI, self.app.F_MONO
@@ -12675,7 +12754,8 @@ class Overlay(tk.Toplevel):
         nav_h = self.H if parts.get("nav") else 0
         stack = []
         if run:
-            stack.append(("run", 60))
+            n_lines = len(app._run_overlay_lines(run["stops"][run["i"]], run["i"])) if run["i"] < len(run["stops"]) else 1
+            stack.append(("run", 32 + 16 * max(1, n_lines)))
         for k in ("belt", "salvage", "refinery", "contract", "earnings"):
             if k in lists:
                 stack.append((k, 30 + 18 * len(lists[k])))
