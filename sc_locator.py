@@ -4569,6 +4569,8 @@ class App:
         if not loc or not self.here:
             return
         if self.here["system"] != loc.star:
+            if self.run.get("arrived") and self.run_auto.get():
+                self._run_step(1)  # you've left this stop's system altogether
             return
         d = self.world.target_info(self.here, loc)["straight"]
         radius = 60.0 if loc.source == "uex" else self.ARRIVE_KM.get(loc.type, 3.0)
@@ -9995,6 +9997,11 @@ class App:
                 pass
             elif ev["name"] != S["place"]:
                 S["place"], S["body"] = ev["name"], ev["body"]
+                if fresh and self.run and self.run_auto.get():
+                    j = self._run_find_stop(place=ev["name"])
+                    if j is not None:
+                        self._run_jump(j)
+                        self._hk_say(f"Arrived: {self._run_stop()['name']}")
                 self._gl_feed(ts, "LOCATION", ev["name"] + (f" ({ev['body']})" if ev["body"] else ""), "hi")
         elif t == "armistice":
             S["arm_seen"] = True
@@ -10471,6 +10478,46 @@ class App:
             if ev.get("autoload"):
                 self._gl_autoload(ev, uname, tid)
 
+    def _run_stop_is(self, stop, t=None, place=None):
+        """Is this run stop the terminal t (or the place Game.log names)?"""
+        if not stop:
+            return False
+        flat = lambda x: tradelog._norm(x).replace(" ", "")
+        heres = [flat(stop.get("name"))]
+        st = self.trade.terminals.get(stop.get("tid")) if self.trade and stop.get("tid") is not None else None
+        if st is not None:
+            heres += [flat(x) for x in (st.place, st.name, st.station, st.city, st.outpost) if x]
+        heres = [h for h in heres if h]
+        if t is not None:
+            if st is not None and st.id == t.id:
+                return True
+            names = (t.place, t.name, t.station, t.city, t.outpost)
+        else:
+            names = (place,)
+        keys = [flat(k) for k in names if k]
+        keys += [k[:-7] for k in keys if k.endswith("station") and len(k) > 11]  # 'MIC-L1 station' -> 'micl1'
+        return any(k == h or (len(k) >= 5 and (k in h or h in k)) for k in keys for h in heres)
+
+    def _run_find_stop(self, t=None, place=None):
+        """Index of the next run stop (after the current one) at terminal t or place, or None."""
+        r = self.run
+        if not r:
+            return None
+        for j in range(r["i"] + 1, len(r["stops"])):
+            if self._run_stop_is(r["stops"][j], t, place):
+                return j
+        return None
+
+    def _run_jump(self, j):
+        """Move the run on to stop j (you are there) and mark it reached."""
+        r = self.run
+        if not r or j is None or j <= r["i"]:
+            return
+        self._run_step(j - r["i"])
+        r["arrived"] = True
+        self._run_save()
+        self._fill_run()
+
     def _run_trade(self, ev, name, price, tid):
         """Match a live trade to the current RUN stop and record what really happened."""
         r = self.run
@@ -10478,11 +10525,12 @@ class App:
         if not r or not stop:
             return
         t = self.trade.terminals.get(tid)
-        here = tradelog._norm(stop.get("name")).replace(" ", "")
-        keys = [tradelog._norm(k).replace(" ", "") for k in (t.place, t.name, t.station, t.city, t.outpost) if k] \
-            if t is not None else []
-        if not here or not any(k == here or (len(k) >= 5 and (k in here or here in k)) for k in keys):
-            return
+        if not self._run_stop_is(stop, t):
+            j = self._run_find_stop(t)
+            if j is None:
+                return
+            self._run_jump(j)  # you traded at a later stop: the run follows you there
+            stop = self._run_stop()
         verb = "BUY" if ev["side"] == "buy" else "SELL"
         acts = stop.setdefault("actual", [])
         acts.append({"side": ev["side"], "commodity": name, "scu": ev["scu"], "price": price, "amount": ev["amount"],

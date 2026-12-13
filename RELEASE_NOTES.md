@@ -52,7 +52,8 @@ Pick your ship in HAUL and FINDER plans the cargo boxes too.
 ## Fixed
 
 - **Pyro rest stops in the right place:** Gaslight, Rat's Nest, Rod's Fuel 'N Supplies, Endgame, Dudley & Daughters, Megumi Refueling, Starlight Service Station and Patch City were far from where they are in game, so F9 didn't place you there and FINDER's "Where I am" started from the wrong terminals. Positions now come from StarMap, and Game.log's location names Pyro's rest stops too.
-- **Terminal scan:** fixed a crash reading Windows' text recognition results.
+- **Terminal scan:** fixed two bugs that stopped scans from being read and saved.
+- **RUN follows you:** the run now moves to the next stop when Game.log says you've arrived there or you trade there, and when F9 shows you've left for another system. Before, a jump between systems left it stuck on the first stop.
 
 - **Stanton and Nyx jump point:** Starboard's map still had it as the old Magnus jump point, so routes between Stanton and Nyx went the long way through Pyro. The jump point between Stanton and Nyx is now on the map, along with the gateway stations at each end of every jump point, so you can target them and trade routes measure the real distance. DATA UPDATE keeps it that way.
 - **Nyx stations on the map:** Levski, the four People's Service Stations, the 20 QV Logistics Stations, the Moraine bases and the Glaciem transit points now have real positions (from StarMap). You can target them, and trade routes in Nyx show real distances and times instead of "?". Nyx I also has its correct size and position, and DATA UPDATE now pulls these stations and Nyx I's outposts without the filler entries.

@@ -95,21 +95,22 @@ try {
         $sb = Await ($dec.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
         $res = Await ($engine.RecognizeAsync($sb)) ([Windows.Media.Ocr.OcrResult])
         $sb.Dispose(); $ms.Dispose()
-        $out = @()
+        $found = @()
         foreach ($ln in $res.Lines) {
             foreach ($wd in $ln.Words) {
                 $r = $wd.BoundingRect
-                $out += [pscustomobject]@{ t = $wd.Text; x = [int]$r.X; y = [int]$r.Y; w = [int]$r.Width; h = [int]$r.Height }
+                $found += [pscustomobject]@{ t = $wd.Text; x = [int]$r.X; y = [int]$r.Y; w = [int]$r.Width; h = [int]$r.Height }
             }
-            $out += [pscustomobject]@{ t = "`n"; x = 0; y = 0; w = 0; h = 0 }
+            $found += [pscustomobject]@{ t = "`n"; x = 0; y = 0; w = 0; h = 0 }
         }
-        ,$out
+          ,$found
     }
     $a = ReadLines $big
     $b = ReadLines $clean
     $big.Dispose(); $clean.Dispose()
-    $json = [pscustomobject]@{ raw = $a; clean = $b } | ConvertTo-Json -Depth 4 -Compress
-    [System.IO.File]::WriteAllText($Json, $json, (New-Object System.Text.UTF8Encoding $false))
+    # PowerShell names ignore case: $payload, so the -Json path isn't overwritten
+    $payload = [pscustomobject]@{ raw = $a; clean = $b } | ConvertTo-Json -Depth 4 -Compress
+    [System.IO.File]::WriteAllText($Json, $payload, (New-Object System.Text.UTF8Encoding $false))
     [Console]::Out.WriteLine('SCAN|ok'); [Console]::Out.Flush()
 } catch {
     [Console]::Out.WriteLine('ERR|' + $_.Exception.Message); [Console]::Out.Flush()
