@@ -162,7 +162,11 @@ def parse_starmap_containers(items):
 # and the segment's own position (m) is in /oc. Global = segment + local.
 NYX_POI_TYPE = {"RestStop": "Space Station", "Landing Zone": "Landing zone", "LandingZone": "Landing zone",
                 "Misc": "Space Station", "Location": "Landmark", "Wreck": "Wreck"}
-NYX_SKIP_TYPES = {"Probe", "Meteorite"}
+NYX_SKIP_TYPES = {"Probe", "Meteorite", "Unoccupied Territory", "Campsite"}
+# 5.0 Starchitect sites: StarMap names many of these the same ("Cave", "Survey Site"), so they are named
+# after the closest uniquely named place instead of being dropped
+GENERIC_NAMES = {"Cave", "Survey Site", "Comm Array", "Wreck", "Campsite"}
+NYX_GENERIC_TYPES = {"Cave", "Comm Array", "Outpost", "Survey Site", "Wreck", "Mining Base"}
 
 
 def _qrot(q, v):
@@ -219,11 +223,39 @@ def parse_nyx_pois(bulk, items):
 
 
 def clean_planet_pois(rows):
-    """Drop StarMap filler on Nyx planets: internal names, probes, meteorites and names used many times."""
+    """Drop StarMap filler on Nyx planets: internal names, probes, meteorites, empty territory and campsites.
+    Places that share a generic name (5.0 has dozens of "Cave" and "Survey Site") are named after the
+    nearest uniquely named place, e.g. "Cave near Kilian's Mill"; other repeated names are dropped."""
+    rows = [r for r in rows if r.get("type") not in NYX_SKIP_TYPES]
     count = {}
     for r in rows:
         count[r["name"]] = count.get(r["name"], 0) + 1
-    return [r for r in rows if "_" not in r["name"] and r.get("type") not in NYX_SKIP_TYPES and count[r["name"]] == 1]
+    named = [r for r in rows if "_" not in r["name"] and count[r["name"]] == 1 and r["name"] not in GENERIC_NAMES]
+
+    def pos(r):
+        return (_num(r["coordinateX"]), _num(r["coordinateY"]), _num(r["coordinateZ"]))
+
+    out = list(named)
+    used = {r["name"] for r in named}
+    for r in rows:
+        if r in named:
+            continue
+        generic = re.match(r"location_org_a_(cave)", r["name"]) or (
+            "_" not in r["name"] and (r.get("type") in NYX_GENERIC_TYPES or r["name"] in GENERIC_NAMES))
+        if not generic or not named:
+            continue
+        p = pos(r)
+        near = min(named, key=lambda n: sum((a - b) ** 2 for a, b in zip(pos(n), p)))
+        if sum((a - b) ** 2 for a, b in zip(pos(near), p)) > 150.0 ** 2:
+            continue  # nothing named close enough to tell it apart
+        base = "Cave" if r["name"].startswith("location_org_a_cave") else r["name"]
+        name = f"{base} near {near['name']}"
+        k = 2
+        while name in used:
+            name, k = f"{base} {k} near {near['name']}", k + 1
+        used.add(name)
+        out.append(dict(r, name=name))
+    return out
 
 
 def _rows(data):
@@ -426,8 +458,12 @@ def get_starmap(log):
         raise UpdateError("StarMap answer had no Nyx star.")
     for b in [b for b in bodies if b["type"] in ("Planet", "Planetoid")]:
         try:
-            q = urllib.parse.urlencode({"planet": b.get("_sm_name", b["name"])})
-            raw = json.loads(fetch(SM_BASE + "pois/index.php?" + q))
+            sm_name = b.get("_sm_name", b["name"])
+            raw = [it for it in (bulk or []) if it.get("System") == "Nyx" and
+                   _body_key(poi_container(it)) in (_body_key(sm_name), _body_key(b["name"]))]
+            if not raw:
+                q = urllib.parse.urlencode({"planet": sm_name})
+                raw = json.loads(fetch(SM_BASE + "pois/index.php?" + q))
             got = clean_planet_pois(parse_starmap_pois(raw, b["name"], "Nyx"))
             if got:
                 log(f"  {len(got)} locations on {b['name']}")

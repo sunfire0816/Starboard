@@ -19,7 +19,7 @@ ZONES = {
 }
 SECURITY_TYPES = {"Security Centre", "Security Post", "Security Outpost", "Prison"}
 HIDEOUT_TYPES = {"Forward operating base", "Derelict Settlement", "Derelict settlement", "Ruins", "Drug Lab",
-                 "Stash House"}
+                 "Stash House", "Outlaw Supply Cache"}  # Outlaw Supply Cache: 5.0 Nyx I
 FACILITY_TYPES = {"Underground bunker", "Underground Facility", "Onyx Facility", "Creature Lab", "Research Lab"}
 OUTLAW_STATIONS = {"grimhex", "ruin station", "checkmate", "orbituary", "jumptown"}
 LAWLESS_SYSTEMS = {"Pyro", "Nyx"}

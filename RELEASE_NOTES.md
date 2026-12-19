@@ -59,6 +59,13 @@ Pick your ship in HAUL and FINDER plans the cargo boxes too.
 - **Fits the elevator:** your ship's size sets its hangar (small, medium, large or extra large) and its freight elevators. Where cargo goes through your hangar elevator, boxes are kept to what it takes (no 32 SCU boxes in a small one), and the RUN tab says how many elevator loads it takes. Terminals that load your ship for you, and outpost elevators, are shown too.
 - RUN stops now say which boxes to buy, for example "BUY 96 SCU Quartz in 3x32 boxes".
 
+## Ready for Star Citizen 5.0
+
+- **Nyx I locations:** 5.0 opens Nyx I, and DATA UPDATE now brings in its outposts, security outposts, mining bases, outlaw supply caches, drug labs, survey sites, comm arrays, caves and wrecks from StarMap, with the planet's real rotation so surface locations line up. Places StarMap gives the same name to (dozens of "Cave" and "Survey Site") are named after the closest named place, like "Cave near Kilian's Mill". Empty territory markers, campsites, probes and meteorites are left out.
+- **COMBAT:** Nyx I's outlaw supply caches count as outlaw hideouts.
+- **GAME LOG:** places on Pyro and Nyx planets and moons now show which planet or moon they're on.
+- Checked against a 5.0 Game.log: logging in, joining a server, locations, notices and quitting all read the same as before.
+
 ## Fixed
 
 - **Pyro rest stops in the right place:** Gaslight, Rat's Nest, Rod's Fuel 'N Supplies, Endgame, Dudley & Daughters, Megumi Refueling, Starlight Service Station and Patch City were far from where they are in game, so F9 didn't place you there and FINDER's "Where I am" started from the wrong terminals. Positions now come from StarMap, and Game.log's location names Pyro's rest stops too.

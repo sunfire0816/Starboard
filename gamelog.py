@@ -78,7 +78,10 @@ RR = {
 BODY = {"Stanton1": "Hurston", "Stanton1a": "Arial", "Stanton1b": "Aberdeen", "Stanton1c": "Magda",
         "Stanton1d": "Ita", "Stanton2": "Crusader", "Stanton2a": "Cellin", "Stanton2b": "Daymar",
         "Stanton2c": "Yela", "Stanton3": "ArcCorp", "Stanton3a": "Lyria", "Stanton3b": "Wala",
-        "Stanton4": "microTech", "Stanton4a": "Calliope", "Stanton4b": "Clio", "Stanton4c": "Euterpe"}
+        "Stanton4": "microTech", "Stanton4a": "Calliope", "Stanton4b": "Clio", "Stanton4c": "Euterpe",
+        "Pyro1": "Pyro I", "Pyro2": "Monox", "Pyro3": "Bloom", "Pyro4": "Pyro IV", "Pyro5": "Pyro V",
+        "Pyro5a": "Ignis", "Pyro5b": "Vatra", "Pyro5c": "Adir", "Pyro5d": "Fairo", "Pyro5e": "Fuego",
+        "Pyro5f": "Vuur", "Pyro6": "Terminus", "Nyx1": "Nyx I", "Nyx2": "Nyx II", "Nyx3": "Nyx III"}
 FIXES = {"Area18": "Area18", "NewBabbage": "New Babbage", "RayariHydro": "Rayari", "HurdynMining": "HDMS",
          "HDMSLathan": "Lathan", "ASD": "ASD", "Delve": "Delve", "ArcCorp": "ArcCorp"}
 
@@ -112,7 +115,7 @@ def place_name(code):
         if m[1] == "JP":
             return split_words(m[2]).replace("Stanton ", "") + " Gateway", ""
         return f"{m[1]}-{m[2]} station", planet
-    m = re.match(r"(Stanton\d[a-d]?)_(.+)$", code)
+    m = re.match(r"((?:Stanton|Pyro|Nyx)\d[a-f]?)_(.+)$", code)
     if m and TEXT and TEXT.place(code):
         return TEXT.place(code), BODY.get(m[1], m[1])
     if m:
