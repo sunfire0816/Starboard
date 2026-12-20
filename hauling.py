@@ -16,6 +16,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 import urllib.request
 
 import core
@@ -112,7 +113,8 @@ def _num(v, default=0.0):
 
 @functools.lru_cache(maxsize=20000)
 def _norm(s):
-    s = str(s or "").lower().replace("'", "")
+    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode()  # Hyūn -> Hyun
+    s = s.lower().replace("'", "")
     s = re.sub(r"[^a-z0-9]+", " ", s)
     return " ".join(s.split())
 

@@ -64,6 +64,7 @@ Pick your ship in HAUL and FINDER plans the cargo boxes too.
 - **Nyx I locations:** 5.0 opens Nyx I, and DATA UPDATE now brings in its outposts, security outposts, mining bases, outlaw supply caches, drug labs, survey sites, comm arrays, caves and wrecks from StarMap, with the planet's real rotation so surface locations line up. Places StarMap gives the same name to (dozens of "Cave" and "Survey Site") are named after the closest named place, like "Cave near Kilian's Mill". Empty territory markers, campsites, probes and meteorites are left out.
 - **COMBAT:** Nyx I's outlaw supply caches count as outlaw hideouts.
 - **GAME LOG:** places on Pyro and Nyx planets and moons now show which planet or moon they're on.
+- **Ship names with accents:** UEX now spells the 5.0 Gatac ship "Hyūn". HAUL's cargo box planning and the trade log now match names like that to the right ship, so its cargo grids and box sizes show up.
 - Checked against a 5.0 Game.log: logging in, joining a server, locations, notices and quitting all read the same as before.
 
 ## Fixed

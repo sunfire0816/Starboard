@@ -21,3 +21,22 @@ Still open:
 - Nyx I terminals and prices, Pelican cargo (waiting on UEX).
 - Game.log in 5.0 for trades, autoload, failed trades, contracts (Career Contract Boards, Personal Contracts), ships and Nyx I locations: needs a session that does those.
 - Bundled data/locations.csv and bodies.csv still have no Nyx I surface locations; DATA UPDATE in the app fills them in on Brandon's PC.
+
+## 2026-12-20 (run for Dec 19, US time)
+
+Checked:
+- RSI patch notes: no 5.0 hotfix yet. The 5.0 LIVE notes list Nyx I, Starchitect points of interest, Career Boards and Personal Contracts, Starmap contract tracking, 5 new ships and vehicles, backpack and inventory size changes, and "Freight Elevator Quality of Life & Reliability Updates" (the full text of that section could not be read from the page).
+- Star Citizen Wiki API: still on 4.10.3. No change to ores.json, signatures.json or cargo_grids.json.
+- UEX: still no Nyx I terminals and no Pelican, Raptor or MFC. Nyx terminals (103) are the same stations and Levski as before. New 5.0 vehicles in UEX: RSI Skylark, Drake Marauder, Gatac Hyūn (32 SCU, boxes 1 to 8), Origin M60 (no cargo). Anvil Auxilia is listed with 0 SCU. No new terminal fields or types.
+- StarMap: no change since yesterday (1,617 Nyx I entries, Nyx I rotation unchanged, nothing submitted since Dec 19).
+- Game.log: the newest Game.log is the same Dec 19 Area18 session checked yesterday; no 5.0 logbackups yet. Its header says build 13468618 (the launcher said 13459838); same client 5.0.205.33738. Nothing in Starboard depends on the build number.
+
+Changed:
+- boxplan.py, hauling.py, tradelog.py, terminal_scan.py: name matching drops accents first, so UEX's "Gatac Hyūn" matches the "Hyun" cargo grid (before, the "ū" was thrown away and the ship was not found).
+
+Still open:
+- Mining data, signatures and cargo grids for 5.0 (waiting on the Wiki API).
+- Nyx I terminals and prices, Pelican/Raptor/MFC cargo (waiting on UEX).
+- Game.log in 5.0 for trades, autoload, failed trades, contracts, ships and Nyx I locations: needs a session that does those.
+- Freight elevator changes in 5.0: check boxplan.py elevator sizes once details are known.
+- Bundled data/locations.csv and bodies.csv still have no Nyx I surface locations; DATA UPDATE fills them in on Brandon's PC.

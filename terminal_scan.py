@@ -17,6 +17,7 @@ import difflib
 import json
 import os
 import re
+import unicodedata
 import subprocess
 import sys
 import time
@@ -181,7 +182,8 @@ def prune(folder, keep=KEEP_SCANS):
 
 # ---------------------------------------------------------------- reading the words
 def _norm(s):
-    return " ".join(re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).split())
+    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode()
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", s.lower()).split())
 
 
 def lines_of(words):

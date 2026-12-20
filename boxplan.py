@@ -14,6 +14,7 @@ fits a medium elevator (8x7x4) but not a small one (6x5x4).
 import json
 import os
 import re
+import unicodedata
 
 SIZES = (32, 24, 16, 8, 4, 2, 1)
 BOX = {1: (1, 1, 1), 2: (1, 2, 1), 4: (2, 2, 1), 8: (2, 2, 2), 16: (2, 4, 2), 24: (2, 6, 2), 32: (2, 8, 2)}
@@ -44,7 +45,8 @@ def data(here=None):
 
 
 def _norm(s):
-    return re.sub(r"[^a-z0-9]", "", str(s or "").lower())
+    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode()  # Hyūn -> Hyun
+    return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
 def fits_in(box, space):

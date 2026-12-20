@@ -10,6 +10,7 @@ prices whenever they are newer, so FINDER, ROUTES and the rest use what you saw.
 import json
 import os
 import re
+import unicodedata
 import threading
 import time
 
@@ -20,7 +21,8 @@ GUESS_HOURS = 6         # "it ran out" from a short buy counts this long
 
 
 def _norm(s):
-    s = str(s or "").lower().replace("'", "")
+    s = unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode()
+    s = s.lower().replace("'", "")
     return " ".join(re.sub(r"[^a-z0-9]+", " ", s).split())
 
 
