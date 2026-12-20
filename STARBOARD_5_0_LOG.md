@@ -40,3 +40,4 @@ Still open:
 - Game.log in 5.0 for trades, autoload, failed trades, contracts, ships and Nyx I locations: needs a session that does those.
 - Freight elevator changes in 5.0: check boxplan.py elevator sizes once details are known.
 - Bundled data/locations.csv and bodies.csv still have no Nyx I surface locations; DATA UPDATE fills them in on Brandon's PC.
+- PC copy: the four .py files and RELEASE_NOTES.md matched the repo before the copy, but the PC went offline during the copy, so it is not confirmed they were written. Next run: check the PC copy and copy them again if needed.
