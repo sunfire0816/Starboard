@@ -3104,7 +3104,8 @@ class App:
 
     # ------------------------------------------------------------ data tab
     # ------------------------------------------------------------ hauling
-    HAUL_SKIP_TYPES = {"Cave", "Landmark", "Racetrack", "Ruins", "Shipwreck", "CommArray", "Asteroid cluster",
+    HAUL_SKIP_TYPES = {"Cave", "Landmark", "Racetrack", "Ruins", "Shipwreck", "Wreck", "CommArray", "Comm Array",
+                       "Asteroid cluster",
                        "Planetary alignment facility", "Orbital laser platform"}
     ARRIVE_KM = {"City": 15.0, "Landing zone": 15.0, "Space station": 8.0, "Space Station": 8.0,
                  "Asteroid base": 6.0, "Distribution center": 3.0}

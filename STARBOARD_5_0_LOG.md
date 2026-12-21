@@ -41,3 +41,25 @@ Still open:
 - Freight elevator changes in 5.0: check boxplan.py elevator sizes once details are known.
 - Bundled data/locations.csv and bodies.csv still have no Nyx I surface locations; DATA UPDATE fills them in on Brandon's PC.
 - PC copy: the four .py files and RELEASE_NOTES.md matched the repo before the copy, but the PC went offline during the copy, so it is not confirmed they were written. Next run: check the PC copy and copy them again if needed.
+
+## 2026-12-21
+
+Checked:
+- RSI: no client hotfix yet (LIVE client still 13468618). The new "5.0 LIVE - Hotfix Central" Spectrum thread says server-side hotfixes are due later today, with client hotfixes possible later this week.
+- Full 5.0 patch notes (read on the Star Citizen Wiki update page, up to the bug fix list, which is cut off): the freight elevator part is about error messages, progress display, a loose item limit, a transfer item limit (no number given) and bug fixes. No elevator size changes, so boxplan.py stays as it is. MISC Pelican carries 2 SCU on a size 3 rear module. Ship mode keys now act on key release; Starboard's hotkeys already hold back both press and release.
+- Star Citizen Wiki API: still on 4.10.3, no 5.0 version listed.
+- UEX: 5 Nyx I outposts are listed (Shubin Complex FOE-759, Nam's Hub, Dohm's Complex, Burchard's Main Site, Covalex Complex U3QN17), all marked as having no trade terminal. No Nyx I terminals. 826 terminals, none added or changed since Dec 18. Still no Pelican, Raptor or MFC. No new terminal fields or types.
+- StarMap: Nyx I entries were sent again on Dec 21 (still 1,617, now with cluster, sector and tier fields). Same field names Starboard reads, rotation unchanged.
+- Game.log: no new session since Dec 19, so nothing new to compare.
+
+Changed:
+- data/locations.csv, bodies.csv, orbital_markers.json: Nyx I is now bundled (691 places, rotation 2.48 with correction 27.379, orbital marker radius 1439.593 km), built with data_update.py from today's StarMap data. DATA UPDATE is no longer needed to get them.
+- sc_locator.py: comm arrays and wrecks from StarMap's 5.0 names ("Comm Array", "Wreck") are left out of HAUL's contract stops, like the older "CommArray" and "Shipwreck".
+- PC copy: the Dec 20 copy had not gone through. boxplan.py, hauling.py, tradelog.py, terminal_scan.py and RELEASE_NOTES.md are now written.
+
+Still open:
+- Mining data, signatures and cargo grids for 5.0 (waiting on the Wiki API).
+- Nyx I terminals and prices, Pelican/Raptor/MFC cargo (waiting on UEX).
+- Game.log in 5.0 for trades, autoload, failed trades, contracts, ships and Nyx I locations: needs a session that does those.
+- UEX's Nam's Hub isn't in StarMap by that name, and "Shubin Complex FOE-759" is "Shubin Settlement FOE-759" there. Check again once Nyx I terminals show up, since terminals are matched to places by name.
+- COMBAT lists every Nyx I security outpost as Security ("safe to land"), including 5.0's "Liberated Fort" and "Liberated Stronghold" sites. Check in game who holds those.
