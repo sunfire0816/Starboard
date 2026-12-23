@@ -63,3 +63,23 @@ Still open:
 - Game.log in 5.0 for trades, autoload, failed trades, contracts, ships and Nyx I locations: needs a session that does those.
 - UEX's Nam's Hub isn't in StarMap by that name, and "Shubin Complex FOE-759" is "Shubin Settlement FOE-759" there. Check again once Nyx I terminals show up, since terminals are matched to places by name.
 - COMBAT lists every Nyx I security outpost as Security ("safe to land"), including 5.0's "Liberated Fort" and "Liberated Stronghold" sites. Check in game who holds those.
+
+## 2026-12-23 (run for Dec 22)
+
+Checked:
+- RSI Hotfix Central (updated Dec 22): server hotfix 13478997 on Dec 21 (hangar queue, Starchitect turrets, Red Wind Linehaul cargo missing, freight elevators turning down contracted cargo when two contracts share a destination). Client 13486822 is on the HOTFIX channel only (a cargo box crash, Genesis performance, Nyx and Orison fixes). LIVE client is still 13468618. Nothing in these changes what Starboard reads. If Brandon renames LIVE to HOTFIX to try it, Starboard falls back to finding HOTFIX\Game.log on its own.
+- Star Citizen Wiki API: still on 4.10.3, no 5.0 version.
+- UEX: still 826 terminals (none changed since Dec 17), no Nyx I terminals, no Pelican, Raptor or MFC. 4 new commodities (Re-Authorizer, Walesko, Funt and Icepick Cryptokey (Recalled), added Dec 19). Commodities come live from UEX, so nothing to change.
+- StarMap: no change (1,617 Nyx I entries, newest submission Dec 21). Nyx I rotation 2.48, adjustment 117.379 (27.379 after the -90 shift), matches the bundled bodies.csv.
+- Game.log: no session since Dec 19, no new logbackups, no new game build installed.
+- PC copy: sc_locator.py, locations.csv, bodies.csv, orbital_markers.json and RELEASE_NOTES.md match the repo, so the Dec 21 copy went through.
+
+Changed:
+- Nothing. First run with nothing to change.
+
+Still open:
+- Mining data, signatures and cargo grids for 5.0 (waiting on the Wiki API).
+- Nyx I terminals and prices, Pelican/Raptor/MFC cargo (waiting on UEX).
+- Game.log in 5.0 for trades, autoload, failed trades, contracts, ships and Nyx I locations: needs a session that does those.
+- UEX vs StarMap names for Nyx I outposts (Nam's Hub, Shubin Complex/Settlement FOE-759).
+- Who holds Nyx I "Liberated Fort" and "Liberated Stronghold" sites (COMBAT shows them as Security).
