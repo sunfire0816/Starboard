@@ -95,7 +95,7 @@ Checked:
 
 Changed:
 - Nothing. Second run in a row with nothing to change, so the old stop rule was met and the task was turned off.
-- Later on Dec 24 Brandon asked for the checks to keep running daily for two more weeks, through 2027-01-07. The task is back on, and quiet days no longer end it.
+- Later on Dec 24 Brandon asked for the checks to keep running daily for two more weeks, through 2027-01-07. The task is back on, and quiet days no longer end it. After Jan 7 it keeps running until the Wiki API (5.0 default, mining and cargo grids rebuilt), UEX (Nyx I terminals, Pelican/Raptor/MFC cargo) and StarMap all have 5.0 data.
 
 Still open:
 - Mining data, signatures and cargo grids for 5.0 (waiting on the Wiki API).
