@@ -94,9 +94,10 @@ Checked:
 - Game.log: no session since Dec 19, no new logbackups. The game on the PC has not been updated to client 13486822 yet (build_manifest from Dec 19).
 
 Changed:
-- Nothing. Second run in a row with nothing to change, so the stop rule is met and the daily 5.0 checks end here.
+- Nothing. Second run in a row with nothing to change, so the old stop rule was met and the task was turned off.
+- Later on Dec 24 Brandon asked for the checks to keep running daily for two more weeks, through 2027-01-07. The task is back on, and quiet days no longer end it.
 
-Still open (for a later check by hand):
+Still open:
 - Mining data, signatures and cargo grids for 5.0 (waiting on the Wiki API).
 - Nyx I terminals and prices, Pelican/Raptor/MFC cargo (waiting on UEX).
 - Game.log in 5.0 for trades, autoload, failed trades, contracts, ships and Nyx I locations: needs a session that does those.
