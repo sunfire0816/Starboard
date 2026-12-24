@@ -83,3 +83,22 @@ Still open:
 - Game.log in 5.0 for trades, autoload, failed trades, contracts, ships and Nyx I locations: needs a session that does those.
 - UEX vs StarMap names for Nyx I outposts (Nam's Hub, Shubin Complex/Settlement FOE-759).
 - Who holds Nyx I "Liberated Fort" and "Liberated Stronghold" sites (COMBAT shows them as Security).
+
+## 2026-12-24 (run for Dec 23)
+
+Checked:
+- RSI Hotfix Central (updated Dec 23): client 13486822 is now on LIVE (cargo box crash fix, Genesis performance, Luminalia loadout fix). Server fixes on select shards: DGS crashes, Levski social AI, nested undocking, Orison exit speed, Blinding Hope data drive, Adagio salvage contract location. Nothing in these changes what Starboard reads.
+- Star Citizen Wiki API: still on 4.10.3, no 5.0 version.
+- UEX: still 826 terminals (newest change Dec 17), no Nyx I terminals, no Pelican, Raptor or MFC. Auxilia, M60 and Starlite still 0 SCU. No new commodities since Dec 19. No new terminal fields (56).
+- StarMap: still 1,617 Nyx I entries. One entry sent again on Dec 24 (Liberated Stomper's Fiona, Outlaw Supply Cache), same coordinates as the bundled locations.csv. Nyx I rotation 2.48, adjustment 117.379, unchanged.
+- Game.log: no session since Dec 19, no new logbackups. The game on the PC has not been updated to client 13486822 yet (build_manifest from Dec 19).
+
+Changed:
+- Nothing. Second run in a row with nothing to change, so the stop rule is met and the daily 5.0 checks end here.
+
+Still open (for a later check by hand):
+- Mining data, signatures and cargo grids for 5.0 (waiting on the Wiki API).
+- Nyx I terminals and prices, Pelican/Raptor/MFC cargo (waiting on UEX).
+- Game.log in 5.0 for trades, autoload, failed trades, contracts, ships and Nyx I locations: needs a session that does those.
+- UEX vs StarMap names for Nyx I outposts (Nam's Hub, Shubin Complex/Settlement FOE-759).
+- Who holds Nyx I "Liberated Fort" and "Liberated Stronghold" sites (COMBAT shows them as Security).
