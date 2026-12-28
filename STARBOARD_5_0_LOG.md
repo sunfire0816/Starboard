@@ -122,6 +122,7 @@ Changed:
 - signatures.py: for Nyx I's list-only entries the identifier says "spawns here (no share data yet)" instead of a made-up 1%.
 - boxplan.py: if a ship name doesn't match, it tries again without the maker, so UEX "Anvil Auxilia" finds "HM6 Auxilia".
 - RELEASE_NOTES.md (12.8.2, "Ready for Star Citizen 5.0"): mining data, Nyx I mining, signatures and cargo grids.
+- PC copy: boxplan.py, signatures.py, RELEASE_NOTES.md, data/ores.json, data/signatures.json and data/cargo_grids.json matched the repo's previous versions and are now written.
 - Tests: py_compile all; ORES tab for Nyx I, Yela, Keeger Belt, Euterpe and QV Breaker Stations under Xvfb; app start with no Tracebacks; signature identify on Nyx I; box planning for Pelican, Raptor, MFC and Auxilia names.
 
 Still open:
