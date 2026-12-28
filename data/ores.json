@@ -1,10 +1,8 @@
 {
- "_source": "Star Citizen Wiki API (api.star-citizen.wiki) location pages, game versions 4.10.2 to 4.10.3 LIVE, collected 2026-11-14. Percent = share of deposits of that mining type on the body. Nyx belts from the same API (4.10.3); Keeger Belt partly from commodity pages.",
+ "_source": "Star Citizen Wiki API (api.star-citizen.wiki) location pages, game version 5.0.0 LIVE (5.0.0-LIVE.13486822), collected 2026-12-28. Percent = share of deposits of that mining type on the body. Nyx I: the API lists what can be found there but gives no shares yet, so those show as present.",
  "_partial": [
-  "Clio",
-  "Keeger Belt",
-  "QV Breaker Stations",
-  "Vatra"
+  "Nyx I",
+  "QV Breaker Stations"
  ],
  "_no_surface_mining": [
   "Crusader",
@@ -417,6 +415,10 @@
      28.5
     ],
     [
+     "Titanium",
+     28.5
+    ],
+    [
      "Silicon",
      25.8
     ],
@@ -425,8 +427,24 @@
      25.7
     ],
     [
+     "Copper",
+     20.5
+    ],
+    [
+     "Ice",
+     20.5
+    ],
+    [
+     "Iron",
+     20.5
+    ],
+    [
      "Taranite",
      18.0
+    ],
+    [
+     "Ouratite",
+     10.0
     ],
     [
      "Quantainium",
@@ -693,6 +711,14 @@
     [
      "Ice",
      40.0
+    ],
+    [
+     "Taranite",
+     18.0
+    ],
+    [
+     "Quantainium",
+     2.0
     ]
    ],
    "vehicle": [
@@ -717,6 +743,10 @@
     [
      "Dolivine",
      36.9
+    ],
+    [
+     "Janalite",
+     2.0
     ]
    ],
    "harvestable": []
@@ -968,20 +998,12 @@
   "Terminus": {
    "ship": [
     [
-     "Titanium",
-     28.5
+     "Copper",
+     20.8
     ],
     [
      "Ice",
      20.8
-    ],
-    [
-     "Copper",
-     20.5
-    ],
-    [
-     "Iron",
-     20.5
     ],
     [
      "Gold",
@@ -992,8 +1014,8 @@
      14.2
     ],
     [
-     "Ouratite",
-     10.0
+     "Titanium",
+     14.2
     ],
     [
      "Riccite",
@@ -1068,10 +1090,31 @@
    "harvestable": []
   },
   "Vatra": {
-   "ship": [],
+   "ship": [
+    [
+     "Iron",
+     36.0
+    ],
+    [
+     "Silicon",
+     36.0
+    ],
+    [
+     "Gold",
+     18.0
+    ],
+    [
+     "Riccite",
+     10.0
+    ]
+   ],
    "vehicle": [
     [
      "Beradom",
+     50.0
+    ],
+    [
+     "Glacosite",
      50.0
     ]
    ],
@@ -1079,6 +1122,10 @@
     [
      "Aphorite",
      58.6
+    ],
+    [
+     "Dolivine",
+     35.4
     ],
     [
      "Hadanite",
@@ -1263,6 +1310,128 @@
    ],
    "harvestable": []
   },
+  "Nyx I": {
+   "ship": [
+    [
+     "Agricium",
+     null
+    ],
+    [
+     "Aluminum",
+     null
+    ],
+    [
+     "Aslarite",
+     null
+    ],
+    [
+     "Beryl",
+     null
+    ],
+    [
+     "Bexalite",
+     null
+    ],
+    [
+     "Copper",
+     null
+    ],
+    [
+     "Gold",
+     null
+    ],
+    [
+     "Hephaestanite",
+     null
+    ],
+    [
+     "Laranite",
+     null
+    ],
+    [
+     "Quartz",
+     null
+    ],
+    [
+     "Savrilium",
+     null
+    ],
+    [
+     "Tin",
+     null
+    ],
+    [
+     "Titanium",
+     null
+    ],
+    [
+     "Torite",
+     null
+    ]
+   ],
+   "vehicle": [
+    [
+     "Feynmaline",
+     null
+    ],
+    [
+     "Glacosite",
+     null
+    ]
+   ],
+   "hand": [
+    [
+     "Aphorite",
+     null
+    ],
+    [
+     "Dolivine",
+     null
+    ],
+    [
+     "Hadanite",
+     null
+    ],
+    [
+     "Janalite",
+     null
+    ],
+    [
+     "Sadaryx",
+     null
+    ]
+   ],
+   "harvestable": [
+    [
+     "Amioshi Plague",
+     null
+    ],
+    [
+     "Bluemoon Fungus",
+     null
+    ],
+    [
+     "Gatala Fungus",
+     null
+    ],
+    [
+     "Heart of the Woods",
+     null
+    ],
+    [
+     "Pingala Seeds",
+     null
+    ],
+    [
+     "Pouchweed",
+     null
+    ],
+    [
+     "Sunset Berries",
+     null
+    ]
+   ]
+  },
   "Glaciem Ring": {
    "ship": [
     [
@@ -1270,24 +1439,24 @@
      28.5
     ],
     [
-     "Iron",
-     20.75
-    ],
-    [
      "Ice",
      20.75
     ],
     [
+     "Iron",
+     20.75
+    ],
+    [
      "Bexalite",
-     18
+     18.0
     ],
     [
      "Lindinium",
-     10
+     10.0
     ],
     [
      "Savrilium",
-     2
+     2.0
     ]
    ],
    "vehicle": [],
@@ -1297,20 +1466,28 @@
   "Keeger Belt": {
    "ship": [
     [
+     "Torite",
+     28.5
+    ],
+    [
+     "Aluminum",
+     20.75
+    ],
+    [
      "Ice",
      20.75
     ],
     [
      "Bexalite",
-     18
+     18.0
     ],
     [
      "Lindinium",
-     10
+     10.0
     ],
     [
      "Savrilium",
-     2
+     2.0
     ]
    ],
    "vehicle": [],
@@ -1342,7 +1519,7 @@
    "kind": "ring",
    "radius_km": 48000000,
    "half_width_km": 3000000,
-   "note": "Outer Nyx belt. Ship-mining list is partial."
+   "note": "Outer Nyx belt."
   },
   "QV Breaker Stations": {
    "system": "Nyx",

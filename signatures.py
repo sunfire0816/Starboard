@@ -104,13 +104,18 @@ class SignatureDB:
                         warn = True
                     else:
                         score *= 1.0 + share / 15.0
-                        spawn_txt = f"{share:g}% of rocks here"
+                        if any(n == e["name"] and p is None for n, p in ores.get("ship", [])):
+                            spawn_txt = "spawns here (no share data yet)"  # Nyx I in 5.0: list only
+                        else:
+                            spawn_txt = f"{share:g}% of rocks here"
                 elif cat in ("vehicle", "hand"):
                     here_list = [(m, _share(ores.get(cat, []), m)) for m in e["materials"]]
                     here_list = [(m, s) for m, s in here_list if s is not None]
                     if here_list:
                         score *= 1.4
-                        spawn_txt = ", ".join(f"{m} {s:g}%" for m, s in sorted(here_list, key=lambda x: -x[1]))
+                        raw = dict((n, p) for n, p in ores.get(cat, []))
+                        spawn_txt = ", ".join(m if raw.get(m) is None else f"{m} {s:g}%"
+                                              for m, s in sorted(here_list, key=lambda x: -x[1]))
                     else:
                         score *= 0.15
                         spawn_txt = "not known to spawn here"

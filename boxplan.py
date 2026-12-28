@@ -186,9 +186,12 @@ class ShipCargo:
         scu: the hold you set in HAUL."""
         self.name = name
         ships = data().get("ships", {})
-        key = _norm(name)
         hit = ships.get(name)
-        if hit is None:
+        words = str(name or "").split()
+        # second try without the maker: UEX "Anvil Auxilia" is "HM6 Auxilia" in the Wiki grids
+        for key in [_norm(name)] + ([_norm(" ".join(words[1:]))] if len(words) > 1 else []):
+            if hit is not None:
+                break
             for n, v in ships.items():
                 nn = _norm(n)
                 if nn == key or (len(key) >= 4 and (nn.endswith(key) or key.endswith(nn))):

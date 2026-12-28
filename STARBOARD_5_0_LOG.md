@@ -103,3 +103,33 @@ Still open:
 - Game.log in 5.0 for trades, autoload, failed trades, contracts, ships and Nyx I locations: needs a session that does those.
 - UEX vs StarMap names for Nyx I outposts (Nam's Hub, Shubin Complex/Settlement FOE-759).
 - Who holds Nyx I "Liberated Fort" and "Liberated Stronghold" sites (COMBAT shows them as Security).
+
+## 2026-12-28 (run for Dec 27)
+
+No runs went through on Dec 25 and 26.
+
+Checked:
+- RSI Hotfix Central: still "Updated 12.23.2026", so nothing new since client 13486822.
+- Star Citizen Wiki API: 5.0.0-LIVE.13486822 is now the default game version (released Dec 23, data processed Dec 27). Location pages and vehicles are on 5.0, with all the new ships (MISC Pelican, MISC Raptor, Greycat MFC, HM6 Auxilia, M60, the Wikelo variants). But the Nyx I page has no mining resources yet, only salvage; its description lists what can be found there (14 ship ores, Feynmaline and Glacosite, 5 hand gems including Sadaryx, 7 harvestables).
+- UEX: no change. 826 terminals (newest change Dec 17), no Nyx I terminals, no Pelican, Raptor or MFC, Auxilia and M60 still 0 SCU, no new commodities since Dec 19.
+- StarMap: 1,615 of the 1,617 Nyx I entries were sent again on Dec 28 (03:27 UTC). Rebuilt with the data_update.py cleanup, they give exactly the bundled 691 Nyx I places (same names, coordinates and QT markers). Nyx I rotation 2.48, adjustment 117.379, unchanged. Nothing new for Stanton or Pyro.
+- Game.log: a new session from Dec 24 (19:51 to 20:48 UTC, client 5.0.205.51942 / build 13486822, Area18). Ship spawns of the HM6 Auxilia, Greycat MFC, Ironclad, the Ironclad's Command Module and the Salvation all read right. No trades, vendor buys, contracts, deaths or location lines in it, so those are still unchecked. 49 AttachmentReceived lines were all login gear (persistent), no false vendor buys.
+
+Changed:
+- data/ores.json: rebuilt from the Wiki API 5.0 location pages. Biggest changes: Yela (now 10 ship ores), Terminus, Vatra (full ship list), Clio and Euterpe; Euterpe has no Feynmaline. Nyx I added with the Wiki's list and no shares (shown as "present"), marked partial. Clio, Vatra and Keeger Belt no longer partial. Harvestable names kept in Starboard's form (Revenant Pod, Degnous Root and so on).
+- data/signatures.json: checked against 5.0. Signature values unchanged; Beryl is Uncommon; Legendary cluster 2, Epic 2 to 3.
+- data/cargo_grids.json: rebuilt from the Wiki API 5.0 vehicle cargo grids (m / 1.25). New: MISC Pelican and MISC Raptor (1x2x1, 2 SCU), MFC (2 SCU), HM6 Auxilia (2 SCU), and Wikelo Tiburon, Ironclad, Ironclad Assault, M80, Polaris, Zeus CL. Changed in 5.0: Galaxy 720 to 792 SCU (UEX still says 468), MPUV Cargo 2 to 4 SCU, Liberator size 6 to 5. Reclaimer BIS, MPUV Tractor and 600i 2951 BIS aren't in the 5.0 vehicle list, so their 4.10 grids are kept.
+- signatures.py: for Nyx I's list-only entries the identifier says "spawns here (no share data yet)" instead of a made-up 1%.
+- boxplan.py: if a ship name doesn't match, it tries again without the maker, so UEX "Anvil Auxilia" finds "HM6 Auxilia".
+- RELEASE_NOTES.md (12.8.2, "Ready for Star Citizen 5.0"): mining data, Nyx I mining, signatures and cargo grids.
+- Tests: py_compile all; ORES tab for Nyx I, Yela, Keeger Belt, Euterpe and QV Breaker Stations under Xvfb; app start with no Tracebacks; signature identify on Nyx I; box planning for Pelican, Raptor, MFC and Auxilia names.
+
+Still open:
+- Nyx I ore shares (waiting on the Wiki API; it lists Nyx I resources only in the description).
+- Nyx I terminals and prices, Pelican/Raptor/MFC cargo (waiting on UEX).
+- Game.log in 5.0 for trades, autoload, failed trades, contracts and Nyx I locations: needs a session that does those.
+- UEX vs StarMap names for Nyx I outposts (Nam's Hub, Shubin Complex/Settlement FOE-759).
+- Who holds Nyx I "Liberated Fort" and "Liberated Stronghold" sites (COMBAT shows them as Security).
+- The Ironclad's Command Module shows up as its own ship in GAME LOG when flown; check in game whether that should change HAUL's ship.
+
+Outside sources still missing 5.0 data: Star Citizen Wiki API (Nyx I mining shares) and UEX (Nyx I terminals, Pelican/Raptor/MFC cargo). StarMap is up to date.

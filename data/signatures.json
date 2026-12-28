@@ -1,5 +1,5 @@
 {
- "_source": "Deposit signatures from the Star Citizen Wiki API location pages (patch 4.10.x). A scanned cluster shows base x number of rocks. 'cluster' is the usual group size; 'max' is how many rocks the identifier will consider.",
+ "_source": "Deposit signatures from the Star Citizen Wiki API location pages (game version 5.0.0 LIVE, checked 2026-12-28). A scanned cluster shows base x number of rocks. 'cluster' is the usual group size; 'max' is how many rocks the identifier will consider.",
  "entries": [
   {
    "name": "Quantainium",
@@ -8,7 +8,7 @@
    "min": 1,
    "max": 6,
    "cluster": [
-    1,
+    2,
     2
    ],
    "rarity": "Legendary",
@@ -23,7 +23,7 @@
    "min": 1,
    "max": 6,
    "cluster": [
-    1,
+    2,
     2
    ],
    "rarity": "Legendary",
@@ -38,7 +38,7 @@
    "min": 1,
    "max": 6,
    "cluster": [
-    1,
+    2,
     2
    ],
    "rarity": "Legendary",
@@ -53,7 +53,7 @@
    "min": 1,
    "max": 6,
    "cluster": [
-    1,
+    2,
     3
    ],
    "rarity": "Epic",
@@ -68,7 +68,7 @@
    "min": 1,
    "max": 6,
    "cluster": [
-    1,
+    2,
     3
    ],
    "rarity": "Epic",
@@ -83,7 +83,7 @@
    "min": 1,
    "max": 6,
    "cluster": [
-    1,
+    2,
     3
    ],
    "rarity": "Epic",
@@ -101,7 +101,7 @@
     2,
     4
    ],
-   "rarity": "Rare",
+   "rarity": "Uncommon",
    "materials": [
     "Beryl"
    ]

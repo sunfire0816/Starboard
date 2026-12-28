@@ -65,7 +65,11 @@ Pick your ship in HAUL and FINDER plans the cargo boxes too.
 - **COMBAT:** Nyx I's outlaw supply caches count as outlaw hideouts.
 - **GAME LOG:** places on Pyro and Nyx planets and moons now show which planet or moon they're on.
 - **Ship names with accents:** UEX now spells the 5.0 Gatac ship "Hyūn". HAUL's cargo box planning and the trade log now match names like that to the right ship, so its cargo grids and box sizes show up.
-- Checked against a 5.0 Game.log: logging in, joining a server, locations, notices and quitting all read the same as before.
+- **Mining data for 5.0:** ore shares for every planet, moon and Nyx belt are now from the Star Citizen Wiki's 5.0 data. Yela, Terminus, Vatra, Clio and Euterpe changed the most (Yela now has Copper, Iron, Ice, Titanium and Ouratite; Vatra has its full ship-mining list). Clio, Vatra and the Keeger Belt are no longer marked as partial.
+- **Nyx I mining:** ORES and FINDER now list what can be mined and harvested on Nyx I (14 ship ores, Feynmaline and Glacosite for ROC, 5 hand-mining gems, 7 harvestables). The Wiki doesn't give shares for Nyx I yet, so they show as "present", and the rock identifier says "spawns here (no share data yet)" there.
+- **Rock signatures:** checked against 5.0. Signature values didn't change. Beryl is now Uncommon, and Legendary and Epic rocks spawn in groups of 2 (Legendary) or 2 to 3 (Epic).
+- **Cargo grids for 5.0 ships:** HAUL's box planning knows the cargo grids of the MISC Pelican and Raptor (2 SCU), Greycat MFC (2 SCU), Anvil HM6 Auxilia (2 SCU) and the new Wikelo ships (Tiburon, Ironclad, Ironclad Assault, M80, Polaris, Zeus CL). The Galaxy (now 792 SCU in the game files), MPUV Cargo and Liberator are updated too. UEX's "Anvil Auxilia" now matches the Wiki's "HM6 Auxilia".
+- Checked against 5.0 Game.logs: logging in, joining a server, locations, notices and quitting read the same as before, and ship spawns of the new Auxilia and MFC show up right.
 
 ## Fixed
 
