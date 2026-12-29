@@ -134,3 +134,25 @@ Still open:
 - The Ironclad's Command Module shows up as its own ship in GAME LOG when flown; check in game whether that should change HAUL's ship.
 
 Outside sources still missing 5.0 data: Star Citizen Wiki API (Nyx I mining shares) and UEX (Nyx I terminals, Pelican/Raptor/MFC cargo). StarMap is up to date.
+
+## 2026-12-29 (run for Dec 28)
+
+Checked:
+- RSI patch notes (Spectrum): Hotfix Central still "Updated 12.23.2026", no new 5.0.x notes. Knowledge base: nothing updated since Dec 21. Wiki comm-links: no new hotfix posts.
+- Star Citizen Wiki API: 5.0.0-LIVE.13486822 still the default. Nyx I page unchanged since Dec 27 (has_resources false, no mining shares).
+- UEX: 828 terminals (was 826). The two new ones are food stalls in Area 18 (Torpedo Burrito 2, Burrito Bar), type "item", nothing Starboard's hauling or FINDER code needs to handle. Still no Nyx I terminals (Nyx terminals are only Levski, the gateways and the People's Service Stations), no Pelican, Raptor or MFC, Auxilia, M60 and Starlite still 0 SCU, Galaxy still 468. 209 commodities, none new since Dec 19. Terminal fields unchanged (56).
+- StarMap: 3,731 POIs, 1,617 on Nyx I. Newest submissions are still the Dec 28 03:27 UTC batch already checked last run. Nyx I rotation 2.48, adjustment 117.379, unchanged.
+- Game.log: no session since Dec 24 (Game.log last written Dec 24 20:48 UTC), no new logbackups.
+
+Changed:
+- Nothing. No new 5.0 data from any source today.
+
+Still open:
+- Nyx I ore shares (waiting on the Wiki API; it lists Nyx I resources only in the description).
+- Nyx I terminals and prices, Pelican/Raptor/MFC cargo (waiting on UEX).
+- Game.log in 5.0 for trades, autoload, failed trades, contracts and Nyx I locations: needs a session that does those.
+- UEX vs StarMap names for Nyx I outposts (Nam's Hub, Shubin Complex/Settlement FOE-759).
+- Who holds Nyx I "Liberated Fort" and "Liberated Stronghold" sites (COMBAT shows them as Security).
+- The Ironclad's Command Module shows up as its own ship in GAME LOG when flown; check in game whether that should change HAUL's ship.
+
+Outside sources still missing 5.0 data: Star Citizen Wiki API (Nyx I mining shares) and UEX (Nyx I terminals, Pelican/Raptor/MFC cargo). StarMap is up to date.
